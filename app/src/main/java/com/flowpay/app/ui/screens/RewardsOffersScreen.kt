@@ -62,7 +62,7 @@ fun RewardsOffersScreen(onBack: () -> Unit) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     Text("TOTAL REWARDS WON", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                     Text("₹185.00", style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Bold, color = SuccessGreen)
-                    Text("Cashback directly credited to your primary bank account.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    Text("Demo rewards only. No funds are credited to a bank account.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 }
             }
 

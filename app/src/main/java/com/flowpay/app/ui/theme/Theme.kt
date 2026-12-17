@@ -15,7 +15,7 @@ private val DarkColorScheme = darkColorScheme(
     primary = PaytmCyan,
     onPrimary = DarkBackground,
     primaryContainer = PaytmBlue,
-    secondary = PaytmGold,
+    secondary = PaytmBlue,
     background = DarkBackground,
     surface = DarkSurface,
     surfaceVariant = DarkSurfaceVariant,
@@ -28,8 +28,8 @@ private val DarkColorScheme = darkColorScheme(
 private val LightColorScheme = lightColorScheme(
     primary = PaytmBlue,
     onPrimary = LightSurface,
-    primaryContainer = PaytmCyan,
-    secondary = PaytmGold,
+    primaryContainer = PaytmLightBlue,
+    secondary = PaytmBlue,
     background = LightBackground,
     surface = LightSurface,
     surfaceVariant = LightSurfaceVariant,
@@ -41,7 +41,7 @@ private val LightColorScheme = lightColorScheme(
 
 @Composable
 fun FlowPayTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme

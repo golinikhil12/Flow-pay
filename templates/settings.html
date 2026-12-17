@@ -1,57 +1,100 @@
 {% extends "base.html" %}
-
-{% block title %}Settings & Security - FlowPay{% endblock %}
-
+{% block title %}App Settings - FlowPay{% endblock %}
 {% block content %}
 <div class="page-wrapper">
     <div class="page-header">
-        <a href="{{ url_for('index') }}" class="back-btn"><i class="fa-solid fa-arrow-left"></i></a>
-        <h2>Settings & Security</h2>
+        <a href="{{ url_for('index') }}" class="back-btn" aria-label="Back"><i class="fa-solid fa-arrow-left"></i></a>
+        <div><p class="eyebrow">FLOWPAY PREFERENCES</p><h2>App Settings</h2></div>
     </div>
 
-    <!-- Security PIN Management Card -->
-    <div class="card form-card mb-4">
-        <div class="card-title">
-            <i class="fa-solid fa-key text-primary"></i>
-            <h3>Change Security PIN</h3>
-        </div>
+    <section class="card mb-4">
+        <div class="card-title"><i class="fa-solid fa-user text-primary"></i><h3>Signed-in Account</h3></div>
+        <p class="mt-2"><strong>{{ user.name }}</strong> · {{ user.email }}</p>
+        <p class="text-secondary mt-1">UPI ID: <strong>{{ user.upi_id }}</strong></p>
+        <a href="{{ url_for('profile') }}" class="btn btn-light-outline w-100 mt-3"><i class="fa-solid fa-pen"></i> Edit Profile &amp; UPI ID</a>
+    </section>
 
-        <form id="change-pin-form" class="mt-3">
-            <div class="form-group mb-3">
-                <label for="old-pin">Current 4-Digit PIN</label>
-                <input type="password" id="old-pin" maxlength="4" placeholder="••••" required class="form-control pin-input-md">
+    <section class="card mb-4">
+        <div class="card-title"><i class="fa-solid fa-sliders text-primary"></i><h3>Payment &amp; Offline Settings</h3></div>
+        <form id="settings-limits-form" class="mt-3">
+            <div class="form-group">
+                <label for="set-per-txn">Per-Transaction Offline Limit (₹, max 500)</label>
+                <input type="number" id="set-per-txn" class="form-control" min="1" max="500" value="500">
             </div>
-
-            <div class="form-group mb-4">
-                <label for="new-pin">New 4-Digit PIN</label>
-                <input type="password" id="new-pin" maxlength="4" placeholder="••••" required class="form-control pin-input-md">
+            <div class="form-group">
+                <label for="set-daily">Daily Offline Limit (₹, max 5000)</label>
+                <input type="number" id="set-daily" class="form-control" min="1" max="5000" value="2000">
             </div>
-
-            <button type="submit" class="btn btn-primary w-100">
-                <i class="fa-solid fa-shield-halved"></i> Update PIN
-            </button>
+            <button type="submit" class="btn btn-primary w-100">Save Offline Limits</button>
         </form>
-    </div>
+    </section>
 
-    <!-- System Reset & Diagnostics Card -->
-    <div class="card form-card mb-4">
-        <div class="card-title text-danger">
-            <i class="fa-solid fa-triangle-exclamation"></i>
-            <h3>Factory Reset Demo Data</h3>
+    <section class="card mb-4">
+        <div class="card-title"><i class="fa-solid fa-bell text-primary"></i><h3>App Preferences</h3></div>
+        <div class="mt-3" style="display:grid;gap:12px;">
+            <label style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;">
+                <span>Payment Sound &amp; Celebration Alerts</span>
+                <input type="checkbox" id="pref-alerts" checked>
+            </label>
+            <label style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;">
+                <span>AI Fraud Guard Warnings</span>
+                <input type="checkbox" id="pref-fraud-ai" checked>
+            </label>
+            <label style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;">
+                <span>Nearby Tap-to-Pay Visibility</span>
+                <input type="checkbox" id="pref-nearby-vis" checked>
+            </label>
         </div>
+    </section>
 
-        <p class="text-secondary mt-2 mb-3">Clear all transaction records and reset wallet balance to default (₹10,000).</p>
+    <section class="card mb-4">
+        <div class="card-title"><i class="fa-solid fa-shield-halved text-primary"></i><h3>Security, Trust &amp; Guide</h3></div>
+        <div class="mt-3" style="display:grid;gap:8px;">
+            <a href="{{ url_for('support_center') }}" class="btn btn-light-outline w-100"><i class="fa-solid fa-fingerprint"></i> Device Trust &amp; Tamper Check</a>
+            <a href="{{ url_for('user_guide_page') }}" class="btn btn-light-outline w-100"><i class="fa-solid fa-diagram-project"></i> User Guidelines &amp; Offline Flowchart</a>
+            <a href="{{ url_for('reconcile_page') }}" class="btn btn-light-outline w-100"><i class="fa-solid fa-arrows-rotate"></i> Smart Transaction Reconciliation</a>
+        </div>
+    </section>
 
-        <button onclick="resetSystemData()" class="btn btn-outline-danger w-100">
-            <i class="fa-solid fa-trash-arrow-up"></i> Reset All System Data
-        </button>
-    </div>
-
-    <!-- Logout Action Card -->
-    <div class="card form-card">
-        <a href="{{ url_for('logout') }}" class="btn btn-danger w-100">
-            <i class="fa-solid fa-right-from-bracket"></i> Log Out of Session
-        </a>
-    </div>
+    <form action="{{ url_for('logout') }}" method="POST" class="mt-4">
+        <button type="submit" class="btn btn-danger w-100"><i class="fa-solid fa-right-from-bracket"></i> Sign out</button>
+    </form>
 </div>
+
+<script>
+(function () {
+    ['pref-alerts', 'pref-fraud-ai', 'pref-nearby-vis'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        var key = 'flowpay:' + id;
+        var saved = localStorage.getItem(key);
+        if (saved !== null) el.checked = saved === 'true';
+        el.addEventListener('change', function () {
+            localStorage.setItem(key, String(el.checked));
+        });
+    });
+
+    fetch('/api/limits').then(function (r) { return r.json(); }).then(function (d) {
+        if (d.success && d.limits) {
+            document.getElementById('set-per-txn').value = d.limits.per_txn_limit || 500;
+            document.getElementById('set-daily').value = d.limits.daily_limit || 2000;
+        }
+    }).catch(function () {});
+
+    document.getElementById('settings-limits-form').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var res = await fetch('/api/limits', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                per_txn_limit: document.getElementById('set-per-txn').value,
+                daily_limit: document.getElementById('set-daily').value,
+                cumulative_offline_limit: 5000
+            })
+        });
+        var d = await res.json();
+        alert(d.message || 'Settings saved');
+    });
+})();
+</script>
 {% endblock %}

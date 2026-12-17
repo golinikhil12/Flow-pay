@@ -2,11 +2,11 @@ package com.flowpay.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Iconic Paytm Cyan & Navy Palette
-val PaytmCyan = Color(0xFF00BAF2)
-val PaytmBlue = Color(0xFF002970)
-val PaytmNavy = Color(0xFF002E6E)
-val PaytmLightBlue = Color(0xFFE8F8FD)
+// FlowPay brand color
+val PaytmCyan = Color(0xFF123B70)
+val PaytmBlue = Color(0xFF123B70)
+val PaytmNavy = Color(0xFF123B70)
+val PaytmLightBlue = Color(0xFFE8EEF5)
 val PaytmGold = Color(0xFFFFB400)
 
 // Dark Glass & Slate Surfaces
@@ -27,8 +27,8 @@ val PendingAmber = Color(0xFFFFB400)
 val ErrorRed = Color(0xFFEF4444)
 
 // Card Gradients (Paytm Blue -> Cyan)
-val CardGradientStart = Color(0xFF002970)
-val CardGradientEnd = Color(0xFF00BAF2)
+val CardGradientStart = Color(0xFF123B70)
+val CardGradientEnd = Color(0xFF123B70)
 
 val TextPrimaryDark = Color(0xFFFFFFFF)
 val TextSecondaryDark = Color(0xFF94A3B8)

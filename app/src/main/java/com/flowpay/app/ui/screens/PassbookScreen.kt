@@ -29,8 +29,8 @@ fun PassbookScreen(
     onBack: () -> Unit
 ) {
     val userUpi = currentUser?.upiId ?: ""
-    val totalReceived = transactions.filter { it.receiverUpi.equals(userUpi, ignoreCase = true) && it.status == "COMPLETED" }.sumOf { it.amount }
-    val totalSpent = transactions.filter { it.senderUpi.equals(userUpi, ignoreCase = true) && (it.status == "COMPLETED" || it.status == "OFFLINE_PENDING") }.sumOf { it.amount }
+    val totalReceived = transactions.filter { it.receiverUpi.equals(userUpi, ignoreCase = true) && it.status in listOf("COMPLETED", "DEMO_SUCCESS") }.sumOf { it.amount }
+    val totalSpent = transactions.filter { it.senderUpi.equals(userUpi, ignoreCase = true) && (it.status in listOf("COMPLETED", "DEMO_SUCCESS", "OFFLINE_PENDING", "AWAITING_RECONCILIATION")) }.sumOf { it.amount }
 
     Scaffold(
         topBar = {

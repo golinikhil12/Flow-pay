@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">FlowPay</string>
+    <string name="hce_service_desc">FlowPay Offline Tap-to-Transfer Service</string>
+    <string name="hce_aid_desc">FlowPay Payment AID</string>
 </resources>

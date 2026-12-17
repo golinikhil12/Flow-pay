@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Emergency Pay - FlowPay{% endblock %}
+{% block content %}
+<div class="page-wrapper">
+    <div class="page-header">
+        <a href="{{ url_for('index') }}" class="back-btn" aria-label="Back to home"><i class="fa-solid fa-arrow-left"></i></a>
+        <div><p class="eyebrow">PRIORITY ACCESS</p><h2>Emergency Payment Mode</h2></div>
+    </div>
+
+    <section class="card mb-4">
+        <div class="card-title"><i class="fa-solid fa-bolt text-primary"></i><h3>Trusted Emergency Contacts</h3></div>
+        <div class="mt-3">
+            {% for r in recipients if r.is_emergency_trusted %}
+            <div class="transaction-item mb-2">
+                <div class="tx-details">
+                    <div class="tx-title">{{ r.recipient_name }}</div>
+                    <div class="tx-sub">{{ r.recipient_upi }}</div>
+                </div>
+                <a href="{{ url_for('pay') }}?pa={{ r.recipient_upi|urlencode }}&pn={{ r.recipient_name|urlencode }}" class="btn btn-primary">Pay Now</a>
+            </div>
+            {% else %}
+            <p class="text-secondary">No emergency contacts added yet. Add a trusted family member or contact below.</p>
+            {% endfor %}
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="card-title"><i class="fa-solid fa-shield-halved text-primary"></i><h3>Add Trusted Emergency Contact</h3></div>
+        <form id="emg-page-form" class="mt-3">
+            <div class="form-group"><label for="emg-p-name">Contact Name</label><input id="emg-p-name" class="form-control" required></div>
+            <div class="form-group"><label for="emg-p-upi">UPI ID</label><input id="emg-p-upi" class="form-control" placeholder="family@bank" required></div>
+            <button type="submit" class="btn btn-primary w-100">Save &amp; Lock Emergency Contact</button>
+        </form>
+    </section>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    document.getElementById('emg-page-form').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var res = await fetch('/api/recipients', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                recipient_name: document.getElementById('emg-p-name').value.trim(),
+                recipient_upi: document.getElementById('emg-p-upi').value.trim(),
+                is_emergency_trusted: true
+            })
+        });
+        var data = await res.json();
+        if (data.success) { window.location.reload(); } else { alert(data.message); }
+    });
+});
+</script>
+{% endblock %}

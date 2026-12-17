@@ -22,8 +22,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.flowpay.app.data.local.entity.UserEntity
-import com.flowpay.app.ui.components.PinVerificationModal
 import com.flowpay.app.ui.theme.PendingAmber
 import com.flowpay.app.ui.theme.SuccessGreen
 
@@ -32,12 +30,12 @@ data class QuickContact(val name: String, val upiId: String, val bank: String)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SendMoneyScreen(
-    currentUser: UserEntity?,
-    isOfflineMode: Boolean,
+    hasInternetConnection: Boolean,
     initialRecipientUpi: String,
     initialRecipientName: String,
     initialAmount: String,
-    onExecutePayment: (isOffline: Boolean) -> Unit,
+    onExecutePayment: () -> Unit,
+    isProcessing: Boolean,
     onBack: () -> Unit,
     setRecipient: (upi: String, name: String) -> Unit,
     setAmount: (String) -> Unit,
@@ -48,7 +46,6 @@ fun SendMoneyScreen(
     var recipientNameInput by remember { mutableStateOf(initialRecipientName.ifEmpty { "Rahul" }) }
     var amountInput by remember { mutableStateOf(initialAmount) }
     var noteInput by remember { mutableStateOf(noteText) }
-    var showPinModal by remember { mutableStateOf(false) }
 
     val quickContacts = listOf(
         QuickContact("Rahul", "rahul@flowpay", "HDFC Bank"),
@@ -85,7 +82,7 @@ fun SendMoneyScreen(
                 // Connection Mode Banner
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = if (isOfflineMode) PendingAmber.copy(alpha = 0.15f) else SuccessGreen.copy(alpha = 0.15f),
+                    color = if (hasInternetConnection) SuccessGreen.copy(alpha = 0.12f) else PendingAmber.copy(alpha = 0.15f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -95,18 +92,25 @@ fun SendMoneyScreen(
                         Icon(
                             imageVector = Icons.Default.Security,
                             contentDescription = null,
-                            tint = if (isOfflineMode) PendingAmber else SuccessGreen,
+                            tint = if (hasInternetConnection) SuccessGreen else PendingAmber,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (isOfflineMode) "Offline Mode: Encrypted Token Settlement Active" else "Online Mode: Real-Time Instant UPI Settlement",
+                            text = if (hasInternetConnection) "Payment mode: Online UPI" else "Payment mode: Offline unavailable",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (isOfflineMode) PendingAmber else SuccessGreen
+                            color = if (hasInternetConnection) SuccessGreen else PendingAmber
                         )
                     }
                 }
+                Text(
+                    text = if (hasInternetConnection) "You’ll confirm securely in your UPI app. FlowPay won’t ask for your UPI PIN."
+                    else "Internet is required for this payment. Offline UPI isn’t enabled in FlowPay yet.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, top = 7.dp)
+                )
 
                 Spacer(modifier = Modifier.height(20.dp))
 
@@ -223,8 +227,8 @@ fun SendMoneyScreen(
                             Icon(Icons.Default.AccountBalance, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
-                                Text(text = currentUser?.bankName ?: "Linked Bank Account", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                Text(text = "Available Balance: ₹%,.2f".format(currentUser?.walletBalance ?: 0.0), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                                Text(text = "Payment authorization", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text(text = "Your UPI app will ask you to approve this payment.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                             }
                         }
                     }
@@ -237,9 +241,9 @@ fun SendMoneyScreen(
                     setRecipient(recipientInput, recipientNameInput)
                     setAmount(amountInput)
                     setNote(noteInput)
-                    showPinModal = true
+                    onExecutePayment()
                 },
-                enabled = amountInput.toDoubleOrNull() != null && amountInput.toDouble() > 0 && recipientInput.isNotBlank(),
+                enabled = !isProcessing && hasInternetConnection && amountInput.toDoubleOrNull() != null && amountInput.toDouble() > 0 && recipientInput.isNotBlank(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp),
@@ -250,7 +254,7 @@ fun SendMoneyScreen(
                     Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (isOfflineMode) "PAY ₹${amountInput.ifEmpty { "0" }} (OFFLINE)" else "PROCEED TO PAY ₹${amountInput.ifEmpty { "0" }}",
+                        text = if (!hasInternetConnection) "INTERNET REQUIRED" else if (isProcessing) "OPENING UPI APP…" else "PAY ₹${amountInput.ifEmpty { "0" }}",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -259,15 +263,4 @@ fun SendMoneyScreen(
         }
     }
 
-    if (showPinModal) {
-        PinVerificationModal(
-            amount = amountInput.toDoubleOrNull() ?: 0.0,
-            recipientName = recipientNameInput,
-            onDismiss = { showPinModal = false },
-            onPinSuccess = {
-                showPinModal = false
-                onExecutePayment(isOfflineMode)
-            }
-        )
-    }
 }

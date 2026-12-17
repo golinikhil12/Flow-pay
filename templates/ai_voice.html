@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}AI Voice Payment - FlowPay{% endblock %}
+{% block content %}
+<div class="page-wrapper">
+    <div class="page-header">
+        <a href="{{ url_for('index') }}" class="back-btn" aria-label="Back to home"><i class="fa-solid fa-arrow-left"></i></a>
+        <div><p class="eyebrow">FLOWPAY AI</p><h2>AI Voice Payment Assistant</h2></div>
+    </div>
+    <section class="card">
+        <div class="card-title"><i class="fa-solid fa-microphone text-primary"></i><h3>Speak or Type Command</h3></div>
+        <p class="text-secondary mt-2">Say e.g. <em>"Pay 250 to rahul@flowpay"</em> or <em>"Recharge 199"</em>. You always confirm before any payment is sent.</p>
+        <div style="display:flex;gap:8px;margin-top:12px;">
+            <input id="ai-voice-input" class="form-control" placeholder="Pay 250 to rahul@flowpay">
+            <button type="button" id="ai-mic-btn" class="btn btn-light-outline" aria-label="Speak"><i class="fa-solid fa-microphone"></i></button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">
+            <button type="button" class="status-pill voice-sample" data-cmd="Pay 100 to rahul@flowpay">Pay ₹100 to rahul@flowpay</button>
+            <button type="button" class="status-pill voice-sample" data-cmd="Recharge 199 Airtel">Recharge ₹199</button>
+        </div>
+        <button type="button" id="ai-voice-parse-btn" class="btn btn-primary btn-lg w-100 mt-3">Analyze Voice Command</button>
+        <div id="ai-voice-result" class="reference-line hidden mt-3"></div>
+    </section>
+</div>
+<script>
+(function () {
+    window.onFlowPayVoiceResult = function (text) {
+        document.getElementById('ai-voice-input').value = text || '';
+        document.getElementById('ai-voice-parse-btn').click();
+    };
+    document.querySelectorAll('.voice-sample').forEach(function (b) {
+        b.addEventListener('click', function () {
+            document.getElementById('ai-voice-input').value = b.dataset.cmd;
+            document.getElementById('ai-voice-parse-btn').click();
+        });
+    });
+    document.getElementById('ai-mic-btn').addEventListener('click', function () {
+        if (window.FlowPayAndroid && typeof window.FlowPayAndroid.openNativeVoice === 'function') {
+            window.FlowPayAndroid.openNativeVoice();
+            return;
+        }
+        var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) { alert('Speech recognition not supported in this browser. Type or tap a sample command.'); return; }
+        var rec = new SR();
+        rec.lang = 'en-IN';
+        rec.onresult = function (e) {
+            document.getElementById('ai-voice-input').value = e.results[0][0].transcript || '';
+            document.getElementById('ai-voice-parse-btn').click();
+        };
+        rec.start();
+    });
+    document.getElementById('ai-voice-parse-btn').addEventListener('click', async function () {
+        var txt = document.getElementById('ai-voice-input').value.trim();
+        var box = document.getElementById('ai-voice-result');
+        var res = await fetch('/api/ai/voice-parse', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transcript: txt }) });
+        var d = await res.json();
+        box.classList.remove('hidden');
+        if (!d.understood) { box.innerHTML = '<strong>Could not parse command.</strong> Try: "Pay 100 to rahul@flowpay"'; return; }
+        var target = d.intent === 'recharge'
+            ? '/bills?service=Mobile+recharge'
+            : '/pay?pa=' + encodeURIComponent(d.recipient_upi || '') + '&pn=' + encodeURIComponent(d.recipient_name || '') + '&am=' + encodeURIComponent(d.amount || '');
+        box.innerHTML = '<strong>Parsed Draft:</strong> ₹' + (d.amount || '—') + ' → ' + (d.recipient_name || d.recipient_upi || 'Recipient') +
+            '<br><a href="' + target + '" class="btn btn-primary w-100 mt-2">Confirm &amp; Proceed</a>';
+    });
+})();
+</script>
+{% endblock %}

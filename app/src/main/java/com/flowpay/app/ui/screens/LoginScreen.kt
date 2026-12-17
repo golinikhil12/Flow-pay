@@ -1,31 +1,26 @@
 package com.flowpay.app.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.flowpay.app.data.local.entity.UserEntity
-import com.flowpay.app.ui.theme.CardGradientEnd
-import com.flowpay.app.ui.theme.CardGradientStart
+import com.flowpay.app.R
 import com.flowpay.app.ui.theme.SuccessGreen
 
 @Composable
@@ -40,10 +35,6 @@ fun LoginScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     val activeUser = demoUsers.find { it.id == activeUserId } ?: demoUsers.firstOrNull()
-
-    val gradient = Brush.verticalGradient(
-        colors = listOf(DarkSurface, DarkBackground)
-    )
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -61,31 +52,18 @@ fun LoginScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.padding(top = 32.dp)
             ) {
-                Box(
+                Image(
+                    painter = painterResource(R.drawable.flowpay_wordmark),
+                    contentDescription = "FlowPay",
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .size(72.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(
-                            Brush.linearGradient(listOf(CardGradientStart, CardGradientEnd))
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Shield,
-                        contentDescription = "FlowPay Logo",
-                        tint = Color.White,
-                        modifier = Modifier.size(40.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = "FlowPay",
-                    style = MaterialTheme.typography.displayLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
+                        .width(260.dp)
+                        .height(112.dp)
+                        .clip(RoundedCornerShape(14.dp))
                 )
+                Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Secure Offline UPI Payments",
+                    text = "Payments, made simple",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Medium

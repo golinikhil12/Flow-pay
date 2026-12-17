@@ -16,14 +16,20 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE senderUpi = :upiId OR receiverUpi = :upiId ORDER BY timestamp DESC")
     suspend fun getTransactionsForUser(upiId: String): List<TransactionEntity>
 
-    @Query("SELECT * FROM transactions WHERE status = 'OFFLINE_PENDING' ORDER BY timestamp ASC")
-    suspend fun getPendingOfflineTransactions(): List<TransactionEntity>
+    @Query("SELECT * FROM transactions WHERE senderUpi = :upiId AND status = 'OFFLINE_PENDING' ORDER BY timestamp ASC")
+    suspend fun getPendingOfflineTransactions(upiId: String): List<TransactionEntity>
 
-    @Query("SELECT * FROM transactions WHERE status = 'OFFLINE_PENDING' ORDER BY timestamp ASC")
-    fun getPendingOfflineTransactionsFlow(): Flow<List<TransactionEntity>>
+    @Query("SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE senderUpi = :upiId AND status IN ('OFFLINE_PENDING', 'AWAITING_RECONCILIATION')")
+    suspend fun getReservedOfflineAmount(upiId: String): Double
+
+    @Query("SELECT * FROM transactions WHERE senderUpi = :upiId AND status IN ('OFFLINE_PENDING', 'AWAITING_RECONCILIATION') ORDER BY timestamp ASC")
+    fun getPendingOfflineTransactionsFlow(upiId: String): Flow<List<TransactionEntity>>
 
     @Query("SELECT * FROM transactions WHERE txnId = :txnId LIMIT 1")
     suspend fun getTransactionById(txnId: String): TransactionEntity?
+
+    @Query("SELECT * FROM transactions WHERE senderUpi = :senderUpi AND receiverUpi = :receiverUpi AND amount = :amount AND timestamp >= :sinceTimestamp LIMIT 1")
+    suspend fun findRecentDuplicate(senderUpi: String, receiverUpi: String, amount: Double, sinceTimestamp: Long): TransactionEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTransaction(transaction: TransactionEntity)

@@ -13,10 +13,16 @@ data class TransactionEntity(
     val receiverName: String,
     val amount: Double,
     val timestamp: Long,
-    val status: String, // "COMPLETED", "OFFLINE_PENDING", "FAILED"
+    val status: String, // DEMO_SUCCESS, OFFLINE_PENDING, AWAITING_RECONCILIATION, FAILED
     val mode: String,   // "ONLINE", "OFFLINE"
     val token: String,
     val paymentMethod: String = "Linked Bank Account",
     val note: String = "FlowPay Transfer",
-    val category: String = "Transfer"
+    val category: String = "Transfer",
+    val idempotencyKey: String = "",
+    val nonce: String = "",
+    val deviceId: String = "",
+    val providerRef: String = "",
+    val receiptSignature: String = "",
+    val isMerchantTx: Boolean = false
 )

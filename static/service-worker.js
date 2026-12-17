@@ -1,0 +1,61 @@
+const FLOWPAY_CACHE = 'flowpay-static-shell-v21';
+const FLOWPAY_ASSETS = [
+    '/static/css/style.css',
+    '/static/js/app.js',
+    '/static/images/flowpay_logo.png',
+    '/static/images/flowpay_wordmark.png',
+    '/static/manifest.json',
+    '/static/offline-shell.html'
+];
+
+self.addEventListener('install', event => {
+    event.waitUntil(caches.open(FLOWPAY_CACHE).then(cache => cache.addAll(FLOWPAY_ASSETS)));
+    self.skipWaiting();
+});
+
+self.addEventListener('activate', event => {
+    event.waitUntil(caches.keys().then(keys => Promise.all(
+        keys.filter(key => key.startsWith('flowpay-static-') && key !== FLOWPAY_CACHE)
+            .map(key => caches.delete(key))
+    )));
+    self.clients.claim();
+});
+
+self.addEventListener('fetch', event => {
+    const request = event.request;
+    const url = new URL(request.url);
+    if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+
+    if (request.mode === 'navigate' && (url.pathname === '/tap-to-pay' || url.pathname === '/home')) {
+        event.respondWith(
+            fetch(request).then(response => {
+                if (response.ok) {
+                    const copy = response.clone();
+                    caches.open(FLOWPAY_CACHE).then(cache => cache.put(request, copy));
+                }
+                return response;
+            }).catch(async () => {
+                const cached = await caches.match(request);
+                return cached || caches.match('/static/offline-shell.html');
+            })
+        );
+        return;
+    }
+
+    if (request.mode === 'navigate' && url.pathname === '/offline') {
+        event.respondWith(fetch(request).catch(async () => {
+            const cached = await caches.match('/static/offline-shell.html');
+            return cached || new Response('Offline payment requests are unavailable until this page has been opened online once.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+        }));
+        return;
+    }
+
+    if (!url.pathname.startsWith('/static/')) return;
+    event.respondWith(fetch(request).then(response => {
+        if (response.ok) {
+            const copy = response.clone();
+            caches.open(FLOWPAY_CACHE).then(cache => cache.put(request, copy));
+        }
+        return response;
+    }).catch(() => caches.match(request)));
+});

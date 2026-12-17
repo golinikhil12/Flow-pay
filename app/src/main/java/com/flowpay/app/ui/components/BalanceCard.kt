@@ -15,7 +15,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -31,16 +30,13 @@ import com.flowpay.app.ui.theme.PaytmNavy
 @Composable
 fun BalanceCard(
     user: UserEntity?,
+    offlineReservedAmount: Double,
     pendingOfflineCount: Int,
     onManualSync: () -> Unit
 ) {
     var isBalanceVisible by remember { mutableStateOf(true) }
     val clipboardManager = LocalClipboardManager.current
     var showCopiedToast by remember { mutableStateOf(false) }
-
-    val gradient = Brush.linearGradient(
-        colors = listOf(CardGradientStart, CardGradientEnd)
-    )
 
     Card(
         modifier = Modifier
@@ -51,11 +47,11 @@ fun BalanceCard(
     ) {
         Box(
             modifier = Modifier
-                .background(gradient)
+                .background(CardGradientStart)
                 .padding(20.dp)
         ) {
             Column {
-                // Header Row: Paytm Bank Branding & Account Tag
+                // Header Row: simulated account and demo badge
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -70,7 +66,7 @@ fun BalanceCard(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "${user?.bankName ?: "Linked Bank Account"}",
+                            text = "FlowPay demo wallet",
                             style = MaterialTheme.typography.titleMedium,
                             color = Color.White,
                             fontWeight = FontWeight.Bold
@@ -82,7 +78,7 @@ fun BalanceCard(
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Text(
-                            text = "PRIMARY UPI",
+                            text = "DEMO",
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.Black,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -100,7 +96,7 @@ fun BalanceCard(
                     modifier = Modifier.clickable { isBalanceVisible = !isBalanceVisible }
                 ) {
                     Text(
-                        text = "Total Available Balance",
+                        text = "Simulated wallet balance · not bank funds",
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color.White.copy(alpha = 0.8f)
                     )
@@ -168,7 +164,7 @@ fun BalanceCard(
                             color = Color(0xFFFFB400)
                         ) {
                             Text(
-                                text = "$pendingOfflineCount Sync Pending",
+                            text = "$pendingOfflineCount Reconciliation Pending",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Color.Black,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -178,7 +174,7 @@ fun BalanceCard(
                         }
                     } else {
                         Text(
-                            text = "Offline Quota: ₹5,000",
+                            text = "Offline allowance left: ₹${"%,.0f".format(((user?.offlineQuota ?: 0.0) - offlineReservedAmount).coerceAtLeast(0.0))}",
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White.copy(alpha = 0.7f),
                             fontSize = 11.sp

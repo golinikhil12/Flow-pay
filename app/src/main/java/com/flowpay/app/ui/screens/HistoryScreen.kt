@@ -33,8 +33,8 @@ fun HistoryScreen(
     val filteredTransactions = rawTransactions.filter { txn ->
         val isReceived = txn.receiverUpi.equals(userUpi, ignoreCase = true)
         val matchesFilter = when (selectedFilter) {
-            "OFFLINE_PENDING" -> txn.status == "OFFLINE_PENDING"
-            "COMPLETED" -> txn.status == "COMPLETED"
+            "OFFLINE_PENDING" -> txn.status == "OFFLINE_PENDING" || txn.status == "AWAITING_RECONCILIATION"
+            "COMPLETED" -> txn.status == "COMPLETED" || txn.status == "DEMO_SUCCESS"
             "SENT" -> !isReceived
             "RECEIVED" -> isReceived
             else -> true
@@ -54,7 +54,7 @@ fun HistoryScreen(
     val filterOptions = listOf(
         "ALL" to "All",
         "OFFLINE_PENDING" to "Offline Pending",
-        "COMPLETED" to "Completed",
+        "COMPLETED" to "Demo success",
         "SENT" to "Sent",
         "RECEIVED" to "Received"
     )

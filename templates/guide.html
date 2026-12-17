@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}User Guidelines &amp; Offline Flow - FlowPay{% endblock %}
+{% block content %}
+<style>
+.flow-chart { display:flex; flex-direction:column; align-items:center; gap:8px; margin-top:14px; }
+.flow-node {
+    width:100%; padding:13px 16px; border-radius:16px;
+    background:linear-gradient(135deg, rgba(255,255,255,.94), rgba(234,241,250,.78));
+    border:1.5px solid rgba(18,59,112,.18); color:var(--deep);
+}
+.flow-node.highlight { background:var(--deep); color:#fff; border-color:var(--deep); }
+.flow-node.highlight small { color:rgba(255,255,255,.82); }
+.flow-node strong { display:block; font-size:.92rem; }
+.flow-node small { display:block; font-size:.76rem; color:var(--muted); margin-top:2px; }
+.flow-arrow { color:var(--deep); font-size:1.1rem; line-height:1; }
+.flow-branch { display:grid; grid-template-columns:1fr 1fr; gap:10px; width:100%; }
+@media (max-width:520px) { .flow-branch { grid-template-columns:1fr; } }
+.limit-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:12px; }
+@media (max-width:520px) { .limit-grid { grid-template-columns:1fr; } }
+.limit-box {
+    padding:12px; border-radius:14px; background:var(--mint); text-align:center; color:var(--deep);
+}
+.limit-box strong { display:block; font:800 1.15rem var(--money); }
+.limit-box span { font-size:.74rem; color:var(--muted); }
+</style>
+
+<div class="page-wrapper">
+    <div class="page-header">
+        <a href="{{ url_for('index') }}" class="back-btn" aria-label="Back to home"><i class="fa-solid fa-arrow-left"></i></a>
+        <div><p class="eyebrow">USER GUIDE &amp; ARCHITECTURE</p><h2>User Guidelines &amp; Offline Flow</h2></div>
+    </div>
+
+    <!-- 1. VISUAL FLOWCHART -->
+    <section class="card mb-4">
+        <div class="card-title"><i class="fa-solid fa-diagram-project text-primary"></i><h3>How FlowPay Offline Payment Works</h3></div>
+        <div class="flow-chart">
+            <div class="flow-node highlight">
+                <strong>1. Automatic Connectivity Detection</strong>
+                <small>FlowPay checks if your phone has validated internet or is offline.</small>
+            </div>
+            <div class="flow-arrow"><i class="fa-solid fa-arrow-down"></i></div>
+            <div class="flow-branch">
+                <div class="flow-node">
+                    <strong>Online Mode</strong>
+                    <small>Mode: <b>Online UPI</b> · Opens your installed UPI app and marks status as <b>Payment Request</b> until confirmed.</small>
+                </div>
+                <div class="flow-node">
+                    <strong>Offline Mode</strong>
+                    <small>Mode: <b>Offline NFC</b> (when authorized provider is active) · Checks offline balance &amp; limits.</small>
+                </div>
+            </div>
+            <div class="flow-arrow"><i class="fa-solid fa-arrow-down"></i></div>
+            <div class="flow-node">
+                <strong>2. Security &amp; Limit Verification</strong>
+                <small>Validates Dynamic Offline Limits, Anti-Duplicate Shield (unique nonce), Recipient Identity Lock, and Tamper Detection.</small>
+            </div>
+            <div class="flow-arrow"><i class="fa-solid fa-arrow-down"></i></div>
+            <div class="flow-node">
+                <strong>3. User Authorization (Fingerprint / App PIN)</strong>
+                <small>Sender confirms with biometric or 4-digit App PIN. Bank UPI PIN is never stored by FlowPay.</small>
+            </div>
+            <div class="flow-arrow"><i class="fa-solid fa-arrow-down"></i></div>
+            <div class="flow-node">
+                <strong>4. Offline Transaction Recorded</strong>
+                <small>Saved securely on-device with a tamper-evident Digital Receipt and queued for sync.</small>
+            </div>
+            <div class="flow-arrow"><i class="fa-solid fa-arrow-down"></i></div>
+            <div class="flow-node highlight">
+                <strong>5. Auto-Sync &amp; Reconciliation (When Back Online)</strong>
+                <small>Pending Reconciliation → Pending Settlement → Provider-Confirmed Successful (or Failed).</small>
+            </div>
+        </div>
+    </section>
+
+    <!-- 2. OFFLINE LIMITS -->
+    <section class="card mb-4">
+        <div class="card-title"><i class="fa-solid fa-sliders text-primary"></i><h3>Offline Spending Limits</h3></div>
+        <p class="text-secondary mt-2">To protect your money if your phone is lost or offline, FlowPay enforces strict dynamic limits:</p>
+        <div class="limit-grid">
+            <div class="limit-box"><strong>₹500</strong><span>Per Transaction Max</span></div>
+            <div class="limit-box"><strong>₹2,000</strong><span>Daily Offline Limit</span></div>
+            <div class="limit-box"><strong>₹5,000</strong><span>Cumulative Offline Cap</span></div>
+        </div>
+        <p class="text-secondary mt-3">You can customize lower limits anytime inside <a href="{{ url_for('support_center') }}">Security &amp; Limits</a>.</p>
+    </section>
+
+    <!-- 3. ONLINE RECONNECTION & SYNC -->
+    <section class="card mb-4">
+        <div class="card-title"><i class="fa-solid fa-arrows-rotate text-primary"></i><h3>How Sync Works After You Come Back Online</h3></div>
+        <ul class="mt-2" style="padding-left:18px;display:grid;gap:8px;">
+            <li><strong>Automatic Detection:</strong> As soon as mobile data or Wi-Fi returns, FlowPay's background sync listener wakes up automatically.</li>
+            <li><strong>Idempotent Upload:</strong> Each queued offline record carries a unique <code>idempotency_key</code> and <code>nonce</code> so reconnecting twice can never charge you twice.</li>
+            <li><strong>6-State Status Tracking:</strong> Records move cleanly from <em>Offline Transaction Recorded</em> → <em>Pending Reconciliation</em> → <em>Pending Settlement</em> → <em>Provider-Confirmed Successful</em>.</li>
+            <li><strong>Manual Check:</strong> You can also open <a href="{{ url_for('reconcile_page') }}">Reconcile</a> anytime to inspect or refresh pending items.</li>
+        </ul>
+    </section>
+
+    <!-- 4. USER GUIDELINES -->
+    <section class="card">
+        <div class="card-title"><i class="fa-solid fa-shield-halved text-primary"></i><h3>User Guidelines &amp; Safety Rules</h3></div>
+        <ul class="mt-2" style="padding-left:18px;display:grid;gap:8px;">
+            <li><strong>Never share your PIN:</strong> FlowPay never asks for your bank UPI PIN; UPI PIN entry only happens inside your bank/UPI app.</li>
+            <li><strong>Verify Recipient Identity:</strong> Always check the recipient's Name, UPI ID, and AI Fraud Guard status before tapping Confirm.</li>
+            <li><strong>Don't Retry Pending Requests Blindly:</strong> If a payment shows <em>Payment Request</em> or <em>Pending Reconciliation</em>, check History before sending again.</li>
+            <li><strong>Use Trusted Contacts for Emergencies:</strong> Add family members in <a href="{{ url_for('emergency_page') }}">Emergency Pay</a> for fast, safe access.</li>
+        </ul>
+    </section>
+</div>
+{% endblock %}

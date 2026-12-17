@@ -1,307 +1,294 @@
 package com.flowpay.app
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.AlertDialog
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.view.WindowManager
+import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.EditText
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
-import androidx.activity.viewModels
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.navigation.compose.rememberNavController
-import com.flowpay.app.ui.components.FlowPayBottomNav
-import com.flowpay.app.ui.screens.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import com.flowpay.app.ui.theme.FlowPayTheme
-import com.flowpay.app.ui.viewmodel.*
+import com.flowpay.app.ui.theme.PaytmBlue
 
 class MainActivity : ComponentActivity() {
 
-    private val mainViewModel by viewModels<MainViewModel>()
-    private val authViewModel by viewModels<AuthViewModel>()
-    private val paymentViewModel by viewModels<PaymentViewModel>()
-    private val historyViewModel by viewModels<HistoryViewModel>()
+    private var webViewRef: WebView? = null
+    private var filePathCallback: ValueCallback<Array<Uri>>? = null
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val data = result.data
+        val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, data)
+        filePathCallback?.onReceiveValue(uris)
+        filePathCallback = null
+    }
+
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { _ -> }
+
+    private val qrScanLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val raw = result.data?.getStringExtra("qr_raw").orEmpty()
+            if (raw.isNotEmpty()) {
+                val escaped = org.json.JSONObject.quote(raw)
+                webViewRef?.post {
+                    webViewRef?.evaluateJavascript("window.onFlowPayQrScanned && window.onFlowPayQrScanned($escaped);", null)
+                }
+            }
+        }
+    }
+
+    private val voiceLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            val text = matches?.firstOrNull().orEmpty()
+            if (text.isNotEmpty()) {
+                val escaped = org.json.JSONObject.quote(text)
+                webViewRef?.post {
+                    webViewRef?.evaluateJavascript("window.onFlowPayVoiceResult && window.onFlowPayVoiceResult($escaped);", null)
+                }
+            }
+        }
+    }
+
+    inner class FlowPayJsBridge {
+        @JavascriptInterface
+        fun openNativeQrScanner() {
+            runOnUiThread {
+                qrScanLauncher.launch(Intent(this@MainActivity, NativeQrScanActivity::class.java))
+            }
+        }
+
+        @JavascriptInterface
+        fun openNativeVoice() {
+            runOnUiThread {
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
+                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Say e.g. Pay 250 to rahul@flowpay")
+                }
+                try {
+                    voiceLauncher.launch(intent)
+                } catch (_: Exception) {
+                    Toast.makeText(this@MainActivity, "Voice input not available on this device.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.setFlags(
+            WindowManager.LayoutParams.FLAG_SECURE,
+            WindowManager.LayoutParams.FLAG_SECURE
+        )
+
+        val needed = listOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+            .filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+        if (needed.isNotEmpty()) {
+            permissionLauncher.launch(needed.toTypedArray())
+        }
+
+        val prefs = getSharedPreferences("flowpay_web_shell", MODE_PRIVATE)
+        val defaultUrl = prefs.getString("server_url", "http://192.168.31.2:5000") ?: "http://192.168.31.2:5000"
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val wv = webViewRef
+                if (wv != null && wv.canGoBack()) {
+                    wv.goBack()
+                } else {
+                    finish()
+                }
+            }
+        })
 
         setContent {
-            val isDarkMode by mainViewModel.isDarkMode.collectAsState()
-            val isOfflineMode by mainViewModel.isOfflineMode.collectAsState()
-            val currentUser by mainViewModel.currentUser.collectAsState()
-            val notifications by mainViewModel.notifications.collectAsState()
-            val pendingOfflineCount by mainViewModel.pendingOfflineCount.collectAsState()
-            val toastMessage by mainViewModel.toastMessage.collectAsState()
+            var currentUrl by remember { mutableStateOf(defaultUrl) }
+            var hasLoadError by remember { mutableStateOf(false) }
 
-            val demoUsers by authViewModel.allDemoUsers.collectAsState()
-            val activeUserId by authViewModel.activeUserId.collectAsState()
-
-            val paymentResult by paymentViewModel.paymentResult.collectAsState()
-
-            val rawTransactions by historyViewModel.rawTransactions.collectAsState()
-            val selectedFilter by historyViewModel.selectedFilter.collectAsState()
-            val searchQuery by historyViewModel.searchQuery.collectAsState()
-
-            val navController = rememberNavController()
-            val snackbarHostState = remember { SnackbarHostState() }
-
-            // Observe toast messages
-            LaunchedEffect(toastMessage) {
-                toastMessage?.let { msg ->
-                    Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
-                    mainViewModel.clearToast()
-                }
-            }
-
-            // Observe payment results
-            LaunchedEffect(paymentResult) {
-                when (val res = paymentResult) {
-                    is PaymentResult.Success -> {
-                        navController.navigate("payment_status")
-                    }
-                    is PaymentResult.PendingOffline -> {
-                        navController.navigate("payment_status")
-                    }
-                    is PaymentResult.Failed -> {
-                        navController.navigate("payment_status")
-                    }
-                    else -> {}
-                }
-            }
-
-            FlowPayTheme(darkTheme = isDarkMode) {
-                val navBackStackEntry by navController.currentBackStackEntryAsState()
-                val currentRoute = navBackStackEntry?.destination?.route ?: "login"
-
-                val bottomBarRoutes = listOf("home", "banking", "passbook", "history", "profile")
-                val showBottomBar = currentRoute in bottomBarRoutes
-
-                Scaffold(
-                    snackbarHost = { SnackbarHost(snackbarHostState) },
-                    bottomBar = {
-                        if (showBottomBar) {
-                            FlowPayBottomNav(
-                                currentRoute = currentRoute,
-                                onNavigate = { route ->
-                                    navController.navigate(route) {
-                                        popUpTo(navController.graph.findStartDestination().id) {
-                                            saveState = true
-                                        }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                }
-                            )
+            FlowPayTheme(darkTheme = false) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { ctx ->
+                            createConfiguredWebView(ctx, currentUrl) { failed ->
+                                hasLoadError = failed
+                            }.also { webViewRef = it }
                         }
-                    }
-                ) { innerPadding ->
-                    Box(modifier = Modifier.padding(innerPadding)) {
-                        NavHost(
-                            navController = navController,
-                            startDestination = "login"
+                    )
+
+                    if (hasLoadError) {
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(16.dp)
+                                .fillMaxWidth(),
+                            color = Color.White,
+                            shadowElevation = 6.dp,
+                            shape = MaterialTheme.shapes.medium
                         ) {
-                            // Login Screen
-                            composable("login") {
-                                LoginScreen(
-                                    demoUsers = demoUsers,
-                                    activeUserId = activeUserId,
-                                    onSelectUser = { authViewModel.switchUser(it) },
-                                    onVerifyPin = { authViewModel.verifyPin(it) },
-                                    onLoginSuccess = {
-                                        navController.navigate("home") {
-                                            popUpTo("login") { inclusive = true }
-                                        }
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Text("Could not reach FlowPay server at $currentUrl", color = PaytmBlue)
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        onClick = {
+                                            hasLoadError = false
+                                            webViewRef?.reload()
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Default.Refresh, contentDescription = null)
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Retry")
                                     }
-                                )
-                            }
-
-                            // Home Screen Dashboard
-                            composable("home") {
-                                HomeScreen(
-                                    currentUser = currentUser,
-                                    isOfflineMode = isOfflineMode,
-                                    onToggleOffline = { mainViewModel.toggleOfflineMode() },
-                                    pendingOfflineCount = pendingOfflineCount,
-                                    onManualSync = { mainViewModel.manualSyncNow() },
-                                    notificationCount = notifications.count { !it.isRead },
-                                    recentTransactions = rawTransactions,
-                                    onQuickAction = { actionId ->
-                                        when (actionId) {
-                                            "scan" -> navController.navigate("scan_qr")
-                                            "send", "upi", "mobile", "bank", "self" -> navController.navigate("send_money")
-                                            "receive" -> navController.navigate("receive_money")
-                                            "balance" -> navController.navigate("banking")
-                                        }
-                                    },
-                                    onOpenNotifications = { navController.navigate("notifications") },
-                                    onOpenQrScanner = { navController.navigate("scan_qr") },
-                                    onOpenProfile = { navController.navigate("profile") },
-                                    onOpenHistory = { navController.navigate("history") },
-                                    onOpenRechargeBills = { navController.navigate("recharge_bills") },
-                                    onOpenRewards = { navController.navigate("rewards") }
-                                )
-                            }
-
-                            // Send Money Screen
-                            composable("send_money") {
-                                val recUpi by paymentViewModel.recipientUpi.collectAsState()
-                                val recName by paymentViewModel.recipientName.collectAsState()
-                                val amt by paymentViewModel.amount.collectAsState()
-                                val note by paymentViewModel.note.collectAsState()
-
-                                SendMoneyScreen(
-                                    currentUser = currentUser,
-                                    isOfflineMode = isOfflineMode,
-                                    initialRecipientUpi = recUpi,
-                                    initialRecipientName = recName,
-                                    initialAmount = amt,
-                                    onExecutePayment = { offline -> paymentViewModel.executePayment(offline) },
-                                    onBack = { navController.popBackStack() },
-                                    setRecipient = { upi, name -> paymentViewModel.setRecipient(upi, name) },
-                                    setAmount = { paymentViewModel.setAmount(it) },
-                                    setNote = { paymentViewModel.setNote(it) },
-                                    noteText = note
-                                )
-                            }
-
-                            // Receive Money Screen
-                            composable("receive_money") {
-                                ReceiveMoneyScreen(
-                                    currentUser = currentUser,
-                                    onBack = { navController.popBackStack() }
-                                )
-                            }
-
-                            // Scan QR Code Screen
-                            composable("scan_qr") {
-                                ScanQrScreen(
-                                    onQrScanned = { payload ->
-                                        if (paymentViewModel.parseQrCode(payload)) {
-                                            navController.navigate("send_money")
-                                        }
-                                    },
-                                    onBack = { navController.popBackStack() }
-                                )
-                            }
-
-                            // Payment Status / Receipt Screen
-                            composable("payment_status") {
-                                val currentResult = paymentViewModel.paymentResult.collectAsState().value
-                                val txn = when (currentResult) {
-                                    is PaymentResult.Success -> currentResult.transaction
-                                    is PaymentResult.PendingOffline -> currentResult.transaction
-                                    else -> null
+                                    OutlinedButton(
+                                        onClick = {
+                                            showUrlDialog(currentUrl) { newUrl ->
+                                                prefs.edit().putString("server_url", newUrl).apply()
+                                                currentUrl = newUrl
+                                                hasLoadError = false
+                                                webViewRef?.loadUrl(newUrl)
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Default.Settings, contentDescription = null)
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Set URL")
+                                    }
                                 }
-                                val errMsg = if (currentResult is PaymentResult.Failed) currentResult.reason else null
-
-                                PaymentStatusScreen(
-                                    transaction = txn,
-                                    errorMessage = errMsg,
-                                    onDone = {
-                                        paymentViewModel.resetState()
-                                        navController.navigate("home") {
-                                            popUpTo("home") { inclusive = true }
-                                        }
-                                    }
-                                )
-                            }
-
-                            // Banking Screen
-                            composable("banking") {
-                                BankingScreen(
-                                    currentUser = currentUser,
-                                    recentTransactions = rawTransactions,
-                                    onBack = { navController.popBackStack() }
-                                )
-                            }
-
-                            // Passbook Screen
-                            composable("passbook") {
-                                PassbookScreen(
-                                    currentUser = currentUser,
-                                    transactions = rawTransactions,
-                                    onBack = { navController.popBackStack() }
-                                )
-                            }
-
-                            // History Screen
-                            composable("history") {
-                                HistoryScreen(
-                                    currentUser = currentUser,
-                                    rawTransactions = rawTransactions,
-                                    selectedFilter = selectedFilter,
-                                    searchQuery = searchQuery,
-                                    onFilterChanged = { historyViewModel.setFilter(it) },
-                                    onQueryChanged = { historyViewModel.setSearchQuery(it) },
-                                    onBack = { navController.popBackStack() }
-                                )
-                            }
-
-                            // Profile Screen
-                            composable("profile") {
-                                ProfileScreen(
-                                    currentUser = currentUser,
-                                    onSwitchUser = {
-                                        val target = if (activeUserId == "user_1") "user_2" else "user_1"
-                                        authViewModel.switchUser(target)
-                                    },
-                                    onResetData = { authViewModel.resetDemoData() },
-                                    onOpenSettings = { navController.navigate("settings") },
-                                    onLogout = {
-                                        navController.navigate("login") {
-                                            popUpTo(0) { inclusive = true }
-                                        }
-                                    }
-                                )
-                            }
-
-                            // Notifications Screen
-                            composable("notifications") {
-                                NotificationsScreen(
-                                    notifications = notifications,
-                                    onBack = { navController.popBackStack() }
-                                )
-                            }
-
-                            // Settings Screen
-                            composable("settings") {
-                                SettingsScreen(
-                                    isDarkMode = isDarkMode,
-                                    isOfflineMode = isOfflineMode,
-                                    onToggleDarkMode = { mainViewModel.toggleDarkMode() },
-                                    onToggleOfflineMode = { mainViewModel.toggleOfflineMode() },
-                                    onResetDemoData = { authViewModel.resetDemoData() },
-                                    onBack = { navController.popBackStack() }
-                                )
-                            }
-
-                            // Rewards Screen
-                            composable("rewards") {
-                                RewardsOffersScreen(onBack = { navController.popBackStack() })
-                            }
-
-                            // Recharge & Bills Screen
-                            composable("recharge_bills") {
-                                RechargeBillsScreen(
-                                    onPayBill = { biller, amt ->
-                                        paymentViewModel.setRecipient(biller, biller.substringBefore(" -"))
-                                        paymentViewModel.setAmount(amt)
-                                        navController.navigate("send_money")
-                                    },
-                                    onBack = { navController.popBackStack() }
-                                )
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun createConfiguredWebView(
+        context: android.content.Context,
+        startUrl: String,
+        onErrorState: (Boolean) -> Unit
+    ): WebView {
+        return WebView(context).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.databaseEnabled = true
+            settings.allowFileAccess = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            clearCache(true)
+            addJavascriptInterface(FlowPayJsBridge(), "FlowPayAndroid")
+
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    val uri = request?.url ?: return false
+                    val scheme = uri.scheme?.lowercase() ?: ""
+                    if (scheme == "upi" || scheme == "intent" || scheme == "flowpay") {
+                        return try {
+                            startActivity(Intent(Intent.ACTION_VIEW, uri))
+                            true
+                        } catch (_: Exception) {
+                            Toast.makeText(context, "No UPI app found on this device.", Toast.LENGTH_SHORT).show()
+                            true
+                        }
+                    }
+                    return false
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    onErrorState(false)
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?
+                ) {
+                    if (request?.isForMainFrame == true) {
+                        onErrorState(true)
+                    }
+                }
+            }
+
+            webChromeClient = object : WebChromeClient() {
+                override fun onPermissionRequest(request: PermissionRequest?) {
+                    request?.grant(request.resources)
+                }
+
+                override fun onShowFileChooser(
+                    webView: WebView?,
+                    filePathCallback: ValueCallback<Array<Uri>>?,
+                    fileChooserParams: FileChooserParams?
+                ): Boolean {
+                    this@MainActivity.filePathCallback?.onReceiveValue(null)
+                    this@MainActivity.filePathCallback = filePathCallback
+                    return try {
+                        val intent = fileChooserParams?.createIntent() ?: return false
+                        fileChooserLauncher.launch(intent)
+                        true
+                    } catch (_: Exception) {
+                        this@MainActivity.filePathCallback = null
+                        false
+                    }
+                }
+            }
+
+            loadUrl(startUrl)
+        }
+    }
+
+    private fun showUrlDialog(currentUrl: String, onSave: (String) -> Unit) {
+        val input = EditText(this).apply { setText(currentUrl) }
+        AlertDialog.Builder(this)
+            .setTitle("FlowPay Server URL")
+            .setMessage("Enter your Wi-Fi URL (http://192.168.31.2:5000) or live HTTPS URL:")
+            .setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                val cleaned = input.text.toString().trim().ifBlank { currentUrl }
+                onSave(cleaned)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 }

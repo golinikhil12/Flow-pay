@@ -11,6 +11,17 @@ node_modules
 dist
 dist-ssr
 *.local
+.env
+**/.env
+.venv/
+venv/
+flowpay.db
+*.apk
+.gradle/
+build/
+app/build/
+__pycache__/
+*.pyc
 
 # Editor directories and files
 .vscode/*

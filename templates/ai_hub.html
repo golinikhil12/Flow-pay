@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}FlowPay AI - FlowPay{% endblock %}
+{% block content %}
+<div class="page-wrapper">
+    <div class="page-header">
+        <a href="{{ url_for('index') }}" class="back-btn" aria-label="Back to home"><i class="fa-solid fa-arrow-left"></i></a>
+        <div><p class="eyebrow">FLOWPAY INTELLIGENCE</p><h2>FlowPay AI Assistant</h2></div>
+    </div>
+
+    <!-- 1. AI Voice Payment Assistant -->
+    <section class="card mb-4">
+        <div class="card-title"><i class="fa-solid fa-microphone text-primary"></i><h3>1. AI Voice Payment Assistant</h3></div>
+        <p class="text-secondary mt-2">Speak naturally, e.g. <em>"Pay 250 to rahul@flowpay"</em> or type a command below.</p>
+        <div style="display:flex;gap:8px;margin-top:10px;">
+            <input id="ai-voice-input" class="form-control" placeholder="Pay 250 to rahul@flowpay">
+            <button type="button" id="ai-mic-btn" class="btn btn-light-outline" aria-label="Speak"><i class="fa-solid fa-microphone"></i></button>
+        </div>
+        <button type="button" id="ai-voice-parse-btn" class="btn btn-primary w-100 mt-2">Analyze Voice Command</button>
+        <div id="ai-voice-result" class="reference-line hidden mt-3"></div>
+    </section>
+
+    <!-- 2. AI Fraud Detection -->
+    <section class="card mb-4">
+        <div class="card-title"><i class="fa-solid fa-shield-halved text-primary"></i><h3>2. AI Fraud Detection</h3></div>
+        <div class="mt-2">
+            <input id="ai-fraud-upi" class="form-control mb-2" placeholder="Recipient UPI ID (e.g. rahul@flowpay)">
+            <input id="ai-fraud-amt" type="number" class="form-control mb-2" placeholder="Amount (₹)">
+            <button type="button" id="ai-fraud-btn" class="btn btn-primary w-100">Run AI Risk Check</button>
+        </div>
+        <div id="ai-fraud-result" class="reference-line hidden mt-3"></div>
+    </section>
+
+    <!-- 3. AI Smart Expense Tracker -->
+    <section class="card mb-4">
+        <div class="card-title"><i class="fa-solid fa-chart-pie text-primary"></i><h3>3. AI Smart Expense Tracker</h3></div>
+        <div id="ai-expense-box" class="mt-2"><p class="text-secondary">Analyzing your transactions…</p></div>
+    </section>
+
+    <!-- 4. FlowPay AI Chatbot -->
+    <section class="card mb-4">
+        <div class="card-title"><i class="fa-solid fa-robot text-primary"></i><h3>4. FlowPay AI Chatbot</h3></div>
+        <div id="ai-chat-log" class="mt-2" style="max-height:220px;overflow-y:auto;display:grid;gap:8px;">
+            <div style="padding:10px;border-radius:12px;background:var(--mint);color:var(--deep);">Hi! Ask me about your balance, expenses, offline readiness, or fraud protection.</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+            <button type="button" class="status-pill chat-chip" data-q="What is my balance?">Balance</button>
+            <button type="button" class="status-pill chat-chip" data-q="Show my expense summary">Expenses</button>
+            <button type="button" class="status-pill chat-chip" data-q="Am I ready for offline payments?">Offline Ready?</button>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:10px;">
+            <input id="ai-chat-input" class="form-control" placeholder="Ask FlowPay AI…">
+            <button type="button" id="ai-chat-send" class="btn btn-primary">Ask</button>
+        </div>
+    </section>
+
+    <!-- 5. AI Smart Offline Assistant -->
+    <section class="card">
+        <div class="card-title"><i class="fa-solid fa-wifi text-primary"></i><h3>5. AI Smart Offline Assistant</h3></div>
+        <div id="ai-offline-box" class="mt-2"><p class="text-secondary">Checking offline readiness…</p></div>
+    </section>
+</div>
+
+<script>
+(function () {
+    // 1. Voice Payment Assistant
+    document.getElementById('ai-mic-btn').addEventListener('click', function () {
+        var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) { alert('Speech recognition not supported in this browser. Type your command.'); return; }
+        var rec = new SR();
+        rec.lang = 'en-IN';
+        rec.onresult = function (e) {
+            document.getElementById('ai-voice-input').value = e.results[0][0].transcript || '';
+            document.getElementById('ai-voice-parse-btn').click();
+        };
+        rec.start();
+    });
+
+    document.getElementById('ai-voice-parse-btn').addEventListener('click', async function () {
+        var txt = document.getElementById('ai-voice-input').value.trim();
+        var box = document.getElementById('ai-voice-result');
+        var res = await fetch('/api/ai/voice-parse', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transcript: txt }) });
+        var d = await res.json();
+        box.classList.remove('hidden');
+        if (!d.understood) { box.innerHTML = '<strong>Could not parse command.</strong> Try: "Pay 100 to rahul@flowpay"'; return; }
+        var target = d.intent === 'recharge'
+            ? '/bills?service=Mobile+recharge'
+            : '/pay?pa=' + encodeURIComponent(d.recipient_upi || '') + '&pn=' + encodeURIComponent(d.recipient_name || '') + '&am=' + encodeURIComponent(d.amount || '');
+        box.innerHTML = '<strong>Parsed Draft:</strong> ₹' + (d.amount || '—') + ' → ' + (d.recipient_name || d.recipient_upi || 'Recipient') +
+            '<br><a href="' + target + '" class="btn btn-primary w-100 mt-2">Confirm &amp; Proceed</a>';
+    });
+
+    // 2. Fraud Detection
+    document.getElementById('ai-fraud-btn').addEventListener('click', async function () {
+        var upi = document.getElementById('ai-fraud-upi').value.trim();
+        var amt = document.getElementById('ai-fraud-amt').value.trim();
+        var box = document.getElementById('ai-fraud-result');
+        var res = await fetch('/api/ai/fraud-check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ recipient_upi: upi, amount: amt || 0 }) });
+        var d = await res.json();
+        box.classList.remove('hidden');
+        if (!d.success) { box.innerHTML = '<strong>' + d.message + '</strong>'; return; }
+        box.innerHTML = '<strong>Risk Level: ' + d.risk_level.toUpperCase() + ' (' + d.risk_score + '/100)</strong><br>' + d.advice + '<br><small class="text-secondary">' + d.reasons.join(' · ') + '</small>';
+    });
+
+    // 3. Expense Tracker
+    fetch('/api/ai/expenses').then(function (r) { return r.json(); }).then(function (d) {
+        var box = document.getElementById('ai-expense-box');
+        if (!d.success) return;
+        var bars = (d.breakdown || []).map(function (b) {
+            return '<div class="mt-2"><div style="display:flex;justify-content:space-between;font-size:.82rem;"><strong>' + b.category + '</strong><span>₹' + b.amount.toFixed(2) + ' (' + b.percent + '%)</span></div>' +
+                '<div style="height:8px;border-radius:999px;background:var(--mint);overflow:hidden;margin-top:4px;"><div style="height:100%;width:' + b.percent + '%;background:var(--deep);"></div></div></div>';
+        }).join('');
+        box.innerHTML = '<p><strong>Total Tracked:</strong> ₹' + d.total_spent.toFixed(2) + ' · ' + d.insight + '</p>' + bars;
+    }).catch(function () {});
+
+    // 4. Chatbot
+    async function sendChat(msg) {
+        if (!msg) return;
+        var log = document.getElementById('ai-chat-log');
+        log.innerHTML += '<div style="padding:10px;border-radius:12px;background:var(--deep);color:#fff;justify-self:end;">' + msg + '</div>';
+        var res = await fetch('/api/ai/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: msg }) });
+        var d = await res.json();
+        log.innerHTML += '<div style="padding:10px;border-radius:12px;background:var(--mint);color:var(--deep);">' + (d.reply || 'Unable to reply.') + '</div>';
+        log.scrollTop = log.scrollHeight;
+    }
+    document.getElementById('ai-chat-send').addEventListener('click', function () {
+        var inp = document.getElementById('ai-chat-input');
+        var v = inp.value.trim(); inp.value = ''; sendChat(v);
+    });
+    document.querySelectorAll('.chat-chip').forEach(function (c) {
+        c.addEventListener('click', function () { sendChat(c.dataset.q); });
+    });
+
+    // 5. Smart Offline Assistant
+    fetch('/api/ai/offline-assistant').then(function (r) { return r.json(); }).then(function (d) {
+        var box = document.getElementById('ai-offline-box');
+        if (!d.success) return;
+        box.innerHTML = '<p><strong>' + d.status + ' (Readiness: ' + d.readiness_score + '/100)</strong></p>' +
+            '<ul class="mt-2" style="padding-left:18px;">' + (d.tips || []).map(function (t) { return '<li>' + t + '</li>'; }).join('') + '</ul>';
+    }).catch(function () {});
+})();
+</script>
+{% endblock %}

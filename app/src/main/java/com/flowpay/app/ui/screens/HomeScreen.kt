@@ -55,9 +55,6 @@ fun HomeScreen(
     Scaffold(
         topBar = {
             FlowPayTopBar(
-                user = currentUser,
-                isOfflineMode = isOfflineMode,
-                onToggleOffline = onToggleOffline,
                 notificationCount = notificationCount,
                 onOpenNotifications = onOpenNotifications,
                 onOpenQrScanner = onOpenQrScanner,
@@ -75,6 +72,9 @@ fun HomeScreen(
             item {
                 BalanceCard(
                     user = currentUser,
+                    offlineReservedAmount = recentTransactions
+                        .filter { it.senderUpi.equals(currentUser?.upiId, ignoreCase = true) && it.status in listOf("OFFLINE_PENDING", "AWAITING_RECONCILIATION") }
+                        .sumOf { it.amount },
                     pendingOfflineCount = pendingOfflineCount,
                     onManualSync = onManualSync
                 )
@@ -97,13 +97,13 @@ fun HomeScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "⚡ Secure Offline Payment Mode Active",
+                                    text = "⚡ Offline demo mode active",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = PendingAmber
                                 )
                                 Text(
-                                    text = "Payments work offline via cryptographic tokens & auto-sync when online.",
+                                    text = "FlowPay demo requests are saved locally. Reconnection does not confirm settlement.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     fontSize = 12.sp
@@ -119,7 +119,42 @@ fun HomeScreen(
                 QuickActionGrid(onActionSelected = onQuickAction)
             }
 
-            // Paytm Soundbox Simulator Banner
+            // Prominent Tap to Pay & Offline Trust Hub Card
+            item {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .clickable { onQuickAction("offline_hub") },
+                    shape = RoundedCornerShape(18.dp),
+                    color = PaytmCyan.copy(alpha = 0.08f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Tap to Pay & Offline Hub",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = PaytmCyan
+                            )
+                            Text(
+                                text = "NFC Tap-to-Transfer, Voice-to-Pay, Tamper Check & Languages",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+                            )
+                        }
+                        TextButton(onClick = { onQuickAction("offline_hub") }) {
+                            Text("Open", color = PaytmCyan, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            // Demo merchant audio alert preview
             item {
                 Surface(
                     modifier = Modifier
@@ -157,7 +192,7 @@ fun HomeScreen(
                                     fontSize = 13.sp
                                 )
                                 Text(
-                                    text = "Instant audio settlement alerts active",
+                                    text = "Demo merchant notification preview",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontSize = 11.sp
@@ -253,7 +288,7 @@ fun HomeScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = "Paytm Cashback & Scratch Cards",
+                                    text = "FlowPay demo offers",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onBackground

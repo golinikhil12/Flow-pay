@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Merchant Dashboard - FlowPay{% endblock %}
+{% block content %}
+<div class="page-wrapper">
+    <div class="page-header">
+        <a href="{{ url_for('index') }}" class="back-btn" aria-label="Back to home"><i class="fa-solid fa-arrow-left"></i></a>
+        <div><p class="eyebrow">FLOWPAY MERCHANT</p><h2>Merchant Offline Dashboard</h2></div>
+    </div>
+
+    <section class="balance-panel mb-4" aria-label="Merchant status">
+        <div>
+            <span class="balance-label">Offline acceptance</span>
+            <strong id="merchant-mode-title">Checking offline provider…</strong>
+            <small id="merchant-mode-sub">Authorized UPI Lite X / PSP integration required for live offline settlement.</small>
+        </div>
+        <span class="wallet-bank-icon"><i class="fa-solid fa-store"></i></span>
+    </section>
+
+    <section class="card mb-4" aria-labelledby="merchant-profile-title">
+        <div class="card-title"><i class="fa-solid fa-briefcase text-primary"></i><h3 id="merchant-profile-title">Merchant Account</h3></div>
+        <form id="merchant-profile-form" class="mt-3">
+            <div class="form-group">
+                <label for="merchant-biz-name">Business name</label>
+                <input type="text" id="merchant-biz-name" class="form-control" maxlength="80" placeholder="e.g. Sri Lakshmi Kirana" required>
+            </div>
+            <div class="form-group">
+                <label for="merchant-upi-id">Merchant UPI ID</label>
+                <input type="text" id="merchant-upi-id" class="form-control" placeholder="merchant@bank" required>
+            </div>
+            <div class="form-group">
+                <label for="merchant-category">Category</label>
+                <select id="merchant-category" class="form-control">
+                    <option value="Retail">Retail &amp; Kirana</option>
+                    <option value="Food">Food &amp; Beverage</option>
+                    <option value="Transport">Transport &amp; Mobility</option>
+                    <option value="Services">Local Services</option>
+                </select>
+            </div>
+            <button type="submit" class="btn btn-primary w-100"><i class="fa-solid fa-check"></i> Save Merchant Profile</button>
+        </form>
+    </section>
+
+    <section class="card mb-4" aria-labelledby="merchant-request-title">
+        <div class="card-title"><i class="fa-solid fa-qrcode text-primary"></i><h3 id="merchant-request-title">Create Payment Request</h3></div>
+        <div class="form-group mt-3">
+            <label for="merchant-req-amount">Request amount (₹)</label>
+            <input type="number" id="merchant-req-amount" class="form-control" min="1" step="0.01" placeholder="150.00">
+        </div>
+        <button type="button" id="merchant-gen-qr" class="btn btn-primary w-100"><i class="fa-solid fa-qrcode"></i> Generate Merchant Payment Request</button>
+        <div id="merchant-qr-output" class="reference-line hidden mt-3"></div>
+    </section>
+
+    <section class="card" aria-labelledby="merchant-records-title">
+        <div class="card-title"><i class="fa-solid fa-receipt text-primary"></i><h3 id="merchant-records-title">Merchant Payment Records &amp; Receipts</h3></div>
+        <div id="merchant-tx-list" class="transactions-list mt-3">
+            <div class="home-empty"><i class="fa-solid fa-receipt"></i><span>No merchant transactions recorded yet.</span></div>
+        </div>
+    </section>
+</div>
+{% endblock %}

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Offline demo · FlowPay{% endblock %}
+{% block content %}
+<div class="page-wrapper offline-page" id="offline-payments" data-user-id="{{ session.get('user_id', '') }}" data-user-upi="{{ user.upi_id if user.upi_id != 'Add your UPI ID in Profile' else '' }}">
+    <div class="page-header"><a href="{{ url_for('index') }}" class="back-btn" aria-label="Back"><i class="fa-solid fa-arrow-left"></i></a><div><p class="eyebrow">OFFLINE TO ONLINE</p><h2>Offline payment demo</h2></div></div>
+    <div class="offline-disclaimer"><i class="fa-solid fa-circle-info"></i><div><strong>Simulated transfers only</strong><p>Offline entries are saved on this device. They do not move money. When online, the request is checked by Supabase and the recipient must accept it before a demo balance can change. This is never a bank or UPI payment.</p></div></div>
+    <section class="offline-status-grid" aria-label="Offline payment status">
+        <article class="offline-status-card"><span>Connection</span><strong id="offline-connection">Checking…</strong></article>
+        <article class="offline-status-card"><span>Demo balance</span><strong id="demo-balance">Loading…</strong><small>Database balance · simulated funds only</small></article>
+        <article class="offline-status-card"><span>Waiting on this device</span><strong id="offline-pending-count">0</strong><small>Not yet sent to Supabase</small></article>
+    </section>
+    <section class="card form-card offline-create-card">
+        <div class="card-title"><span class="tool-panel-icon"><i class="fa-solid fa-paper-plane"></i></span><div><h3>Create an offline request</h3><p>Save a request now, then sync it when you have internet.</p></div></div>
+        <p id="offline-own-upi" class="field-hint"></p>
+        <form id="offline-request-form">
+            <div class="form-group"><label for="offline-recipient-name">Recipient name</label><input id="offline-recipient-name" maxlength="80" class="form-control" required></div>
+            <div class="form-group"><label for="offline-recipient-upi">Recipient UPI ID</label><input id="offline-recipient-upi" maxlength="80" inputmode="email" placeholder="name@bank" class="form-control" required></div>
+            <div class="form-group"><label for="offline-amount">Demo amount (₹)</label><input id="offline-amount" type="number" min="0.01" max="100000" step="0.01" inputmode="decimal" class="form-control" required><small class="field-hint">Maximum ₹1,00,000 per demo request. Balances begin at ₹0.</small></div>
+            <div class="form-group"><label for="offline-note">Note <span class="optional-label">Optional</span></label><input id="offline-note" maxlength="120" class="form-control"></div>
+            <button id="offline-create" class="btn btn-primary w-100" type="submit"><i class="fa-solid fa-floppy-disk"></i> Save request on this device</button>
+        </form>
+        <div class="offline-import-control"><label for="offline-import-file">Received a request file from a nearby device?</label><input id="offline-import-file" type="file" accept="application/json,.json" class="form-control"><small class="field-hint">Import only displays the request locally. It does not verify the sender or accept a payment.</small></div>
+        <button type="button" id="offline-sync-now" class="btn btn-light-outline w-100 mt-2"><i class="fa-solid fa-arrows-rotate"></i> Sync saved requests</button>
+        <p class="field-hint">Requests saved offline are untrusted local records until the signed-in account submits them. A network connection is needed for recipient review and balance processing.</p>
+    </section>
+    <section class="offline-request-section"><div class="section-header"><div><p class="eyebrow">SAVED LOCALLY</p><h3>On this device</h3></div></div><div id="offline-local-list" class="local-record-list"><p class="text-secondary">No offline requests saved.</p></div><div id="offline-incoming-list" class="local-record-list"></div></section>
+    <section class="offline-request-section"><div class="section-header"><div><p class="eyebrow">SUPABASE RECORDS</p><h3>Requests to review</h3></div><button type="button" id="offline-refresh" class="text-action"><i class="fa-solid fa-rotate"></i> Refresh</button></div><p id="offline-server-message" class="field-hint" role="status" aria-live="polite">Loading server records…</p><div id="offline-server-list" class="local-record-list"></div></section>
+</div>
+{% endblock %}

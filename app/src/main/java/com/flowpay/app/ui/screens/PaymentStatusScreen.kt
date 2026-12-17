@@ -34,12 +34,14 @@ fun PaymentStatusScreen(
     onDone: () -> Unit
 ) {
     val clipboardManager = LocalClipboardManager.current
-    val isPendingOffline = transaction?.status == "OFFLINE_PENDING"
+    val isPendingOffline = transaction?.status == "OFFLINE_PENDING" || transaction?.status == "AWAITING_RECONCILIATION"
+    val isPendingOnline = transaction?.status == "AWAITING_CONFIRMATION"
+    val isDemo = transaction?.status == "DEMO_SUCCESS"
     val isFailed = errorMessage != null || transaction?.status == "FAILED"
 
     val statusColor = when {
         isFailed -> MaterialTheme.colorScheme.error
-        isPendingOffline -> PendingAmber
+        isPendingOffline || isPendingOnline -> PendingAmber
         else -> SuccessGreen
     }
 
@@ -69,7 +71,7 @@ fun PaymentStatusScreen(
                     Icon(
                         imageVector = when {
                             isFailed -> Icons.Default.ErrorOutline
-                            isPendingOffline -> Icons.Default.Sync
+                            isPendingOffline || isPendingOnline -> Icons.Default.Sync
                             else -> Icons.Default.Check
                         },
                         contentDescription = null,
@@ -83,8 +85,10 @@ fun PaymentStatusScreen(
                 Text(
                     text = when {
                         isFailed -> "Payment Failed"
-                        isPendingOffline -> "Payment Saved Offline"
-                        else -> "Money Sent Successfully!"
+                        isPendingOnline -> "Payment not confirmed"
+                        transaction?.status == "AWAITING_RECONCILIATION" -> "Awaiting Reconciliation"
+                        isPendingOffline -> "Demo Payment Queued"
+                        else -> "DEMO · Simulated Payment"
                     },
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
@@ -96,8 +100,10 @@ fun PaymentStatusScreen(
                 Text(
                     text = when {
                         isFailed -> errorMessage ?: "Transaction could not be processed."
-                        isPendingOffline -> "Transaction signed & stored locally. Will auto-sync when online."
-                        else -> "Transfer completed instantly via FlowPay UPI Engine."
+                        isPendingOnline -> "Continue in your UPI app to authorize. FlowPay has not received payment confirmation."
+                        isPendingOffline -> "Saved locally and reserved in this demo. Connectivity does not confirm or settle this payment."
+                        isDemo -> "Simulated in the local demo ledger only. No bank or UPI transfer was made."
+                        else -> "No provider has confirmed this request."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -126,7 +132,7 @@ fun PaymentStatusScreen(
                 ) {
                     Column(modifier = Modifier.padding(20.dp)) {
                         Text(
-                            text = "TRANSACTION RECEIPT",
+                            text = if (isPendingOnline) "PAYMENT REQUEST" else "DEMO TRANSACTION RECEIPT",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold,
@@ -134,15 +140,16 @@ fun PaymentStatusScreen(
                         )
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        ReceiptRow(label = "Transaction ID", value = transaction.txnId, onCopy = {
+                        ReceiptRow(label = if (isPendingOnline) "FlowPay reference" else "Transaction ID", value = transaction.txnId, onCopy = {
                             clipboardManager.setText(AnnotatedString(transaction.txnId))
                         })
                         ReceiptRow(label = "To Recipient", value = "${transaction.receiverName} (${transaction.receiverUpi})")
-                        ReceiptRow(label = "From Sender", value = "${transaction.senderName} (${transaction.senderUpi})")
+                        if (!isPendingOnline) ReceiptRow(label = "From Sender", value = "${transaction.senderName} (${transaction.senderUpi})")
                         ReceiptRow(label = "Payment Source", value = transaction.paymentMethod)
-                        ReceiptRow(label = "Mode", value = transaction.mode)
+                        ReceiptRow(label = "Mode", value = if (isPendingOnline) "Online UPI" else transaction.mode)
+                        if (isPendingOnline) ReceiptRow(label = "Status", value = "Awaiting UPI app confirmation")
                         ReceiptRow(label = "Date & Time", value = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(transaction.timestamp)))
-                        ReceiptRow(label = "Security Token", value = transaction.token.take(16) + "...", onCopy = {
+                        if (!isPendingOnline) ReceiptRow(label = "Security Token", value = transaction.token.take(16) + "...", onCopy = {
                             clipboardManager.setText(AnnotatedString(transaction.token))
                         })
                     }

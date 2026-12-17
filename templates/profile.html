@@ -1,70 +1,27 @@
 {% extends "base.html" %}
-
-{% block title %}User Profile - FlowPay{% endblock %}
-
+{% block title %}Profile - FlowPay{% endblock %}
 {% block content %}
 <div class="page-wrapper">
-    <div class="page-header">
-        <a href="{{ url_for('index') }}" class="back-btn"><i class="fa-solid fa-arrow-left"></i></a>
-        <h2>User Profile & Account</h2>
+    <div class="page-header"><a href="{{ url_for('index') }}" class="back-btn" aria-label="Back"><i class="fa-solid fa-arrow-left"></i></a><h2>Your Profile</h2></div>
+    <div class="profile-hero-card mb-4"><div class="avatar avatar-lg"><span>{{ user.name[0]|upper }}</span></div><h3 class="mt-2">{{ user.name }}</h3><p class="text-secondary">{{ user.email }}</p><span class="badge badge-success mt-1">Signed in with Supabase Auth</span></div>
+    <div class="card mb-4" style="text-align:center;">
+        <div class="card-title"><i class="fa-solid fa-qrcode text-primary"></i><h3>Your Personal FlowPay QR</h3></div>
+        <p class="text-secondary mt-2">Saved to your profile. Anyone can scan this QR to view your details and pay you.</p>
+        <div style="margin:14px auto;padding:12px;background:#fff;border-radius:16px;display:inline-block;border:1px solid var(--line);">
+            <img id="profile-qr-img" src="{{ url_for('generate_qr_svg', data=user.qr_payload) }}" alt="Your FlowPay QR" width="210" height="210" style="display:block;border-radius:8px;">
+        </div>
+        <p style="margin:4px 0;"><strong>{{ user.name }}</strong></p>
+        <p class="text-secondary" style="margin:0 0 12px;">{{ user.upi_id }}{% if user.bank_name %} · {{ user.bank_name }}{% endif %}</p>
+        <button type="button" class="btn btn-light-outline w-100 copy-upi" data-upi="{{ user.qr_payload }}"><i class="fa-regular fa-copy"></i> Copy QR Link</button>
     </div>
 
-    <!-- User Header Avatar Card -->
-    <div class="profile-hero-card mb-4">
-        <div class="avatar avatar-lg">
-            <span>{{ user.name[0] }}</span>
-        </div>
-        <h3 class="mt-2">{{ user.name }}</h3>
-        <p class="text-secondary">{{ user.upi_id }}</p>
-        <span class="badge badge-success mt-1"><i class="fa-solid fa-shield-check"></i> FlowPay Verified User</span>
-    </div>
-
-    <!-- Edit Profile Details Form -->
-    <div class="card form-card mb-4">
-        <div class="card-title">
-            <i class="fa-solid fa-user-pen text-primary"></i>
-            <h3>Personal Information</h3>
-        </div>
-
+    <div class="card form-card">
+        <div class="card-title"><i class="fa-solid fa-user-pen text-primary"></i><h3>Payment details</h3></div>
         <form id="profile-form" class="mt-3">
-            <div class="form-group mb-3">
-                <label for="prof-name">Full Name</label>
-                <input type="text" id="prof-name" value="{{ user.name }}" required class="form-control">
-            </div>
-
-            <div class="form-group mb-3">
-                <label for="prof-phone">Phone Number</label>
-                <input type="text" id="prof-phone" value="{{ user.phone }}" required class="form-control">
-            </div>
-
-            <div class="form-group mb-4">
-                <label for="prof-upi">VPA / UPI ID</label>
-                <input type="text" id="prof-upi" value="{{ user.upi_id }}" required class="form-control">
-            </div>
-
-            <div class="card-title mt-4">
-                <i class="fa-solid fa-building-columns text-secondary"></i>
-                <h3>Linked Bank Details</h3>
-            </div>
-
-            <div class="form-group mb-3">
-                <label for="prof-bank">Bank Name</label>
-                <input type="text" id="prof-bank" value="{{ user.bank_name }}" required class="form-control">
-            </div>
-
-            <div class="form-group mb-3">
-                <label for="prof-acc">Account Number</label>
-                <input type="text" id="prof-acc" value="{{ user.account_number }}" required class="form-control">
-            </div>
-
-            <div class="form-group mb-4">
-                <label for="prof-ifsc">IFSC Code</label>
-                <input type="text" id="prof-ifsc" value="{{ user.ifsc }}" required class="form-control">
-            </div>
-
-            <button type="submit" class="btn btn-primary w-100">
-                <i class="fa-solid fa-floppy-disk"></i> Save Profile Details
-            </button>
+            <div class="form-group mb-3"><label for="prof-name">Name</label><input type="text" id="prof-name" value="{{ user.name }}" maxlength="80" required class="form-control"></div>
+            <div class="form-group mb-3"><label for="prof-upi">Your UPI ID (optional)</label><input type="text" id="prof-upi" value="{{ '' if user.upi_id == 'Add your UPI ID in Profile' else user.upi_id }}" placeholder="name@bank" class="form-control"></div>
+            <div class="form-group mb-4"><label for="prof-bank">Bank name <span class="optional-label">Optional · profile display only</span></label><select id="prof-bank" class="form-control"><option value="">Not added</option>{% for bank in ['State Bank of India', 'HDFC Bank', 'ICICI Bank', 'Axis Bank', 'Kotak Mahindra Bank', 'Other'] %}<option value="{{ bank }}" {% if user.bank_name == bank %}selected{% endif %}>{{ bank }}</option>{% endfor %}</select></div>
+            <button type="submit" class="btn btn-primary w-100"><i class="fa-solid fa-floppy-disk"></i> Save profile</button>
         </form>
     </div>
 </div>

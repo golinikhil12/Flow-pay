@@ -1,0 +1,16 @@
+.git
+.gradle
+.venv
+__pycache__
+app
+gradle
+tests
+*.apk
+*.pdf
+*.md
+.env
+templates/.env
+build.gradle.kts
+settings.gradle.kts
+gradle.properties
+local.properties

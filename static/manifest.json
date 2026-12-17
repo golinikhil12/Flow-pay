@@ -1,0 +1,18 @@
+{
+  "name": "FlowPay UPI",
+  "short_name": "FlowPay",
+  "description": "Securely prepare UPI payments and review payment attempts.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#123B70",
+  "icons": [
+    {
+      "src": "/static/images/flowpay_logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

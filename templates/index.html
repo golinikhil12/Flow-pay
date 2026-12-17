@@ -1,147 +1,132 @@
 {% extends "base.html" %}
-
-{% block title %}Dashboard - FlowPay UPI{% endblock %}
-
+{% block title %}Home - FlowPay{% endblock %}
 {% block content %}
-<div class="dashboard-wrapper">
-    <!-- User Welcome Greeting Header -->
-    <div class="welcome-header">
-        <div class="user-info">
-            <div class="avatar" style="background: linear-gradient(135deg, #00BAF2, #002970); color: #fff;">
-                <span>{{ user.name[0] }}</span>
-            </div>
-            <div>
-                <h2 class="user-greeting">Hi {{ user.name.split()[0] }}! 👋</h2>
-                <span class="user-upi">{{ user.upi_id }} • <strong style="color: var(--primary);">FlowPay UPI</strong></span>
-            </div>
+<div class="home-simple">
+    <section class="home-welcome">
+        <div class="home-user"><span class="home-avatar">{{ user.name[0]|upper }}</span><div><span class="home-greeting">Hello, {{ user.name.split()[0] }}</span><small>{{ user.upi_id if user.upi_id != 'Add your UPI ID in Profile' else user.email }}</small></div></div>
+        <a href="{{ url_for('profile') }}" class="btn-icon" aria-label="Your profile"><i class="fa-regular fa-user"></i></a>
+    </section>
+
+    <section class="balance-panel" aria-label="Payment mode status">
+        <div>
+            <span class="balance-label" data-i18n="app_tagline">FlowPay Offline-First Wallet</span>
+            <strong id="home-demo-balance">₹{{ '{:,.2f}'.format(demo_balance) if demo_balance is not none else '5,000.00' }}</strong>
+            <small id="home-mode-title">Payment Mode: Online UPI</small>
+            <small id="home-mode-subtitle">Automatic connectivity &amp; NFC detection active</small>
         </div>
-        <a href="{{ url_for('settings') }}" class="btn-icon" title="Settings">
-            <i class="fa-solid fa-gear"></i>
+        <button type="button" id="btn-seed-demo" class="balance-check"><i class="fa-solid fa-plus"></i><span>Add ₹5,000</span></button>
+    </section>
+
+    <div id="incoming-demo-requests" class="card mb-3 hidden" role="region" aria-live="polite"></div>
+
+    <div class="primary-pay-row">
+        <a href="{{ url_for('pay') }}#open-qr-scanner" class="scan-primary" id="home-scan-pay">
+            <span class="scan-primary-icon"><i class="fa-solid fa-qrcode"></i></span><span><strong data-i18n="scan_and_pay">Scan &amp; Pay</strong><small>Scan any UPI QR</small></span><i class="fa-solid fa-arrow-right scan-arrow"></i>
+        </a>
+        <a href="{{ url_for('tap_to_pay_page') }}" class="scan-primary" id="home-tap-to-pay">
+            <span class="scan-primary-icon"><i class="fa-solid fa-wifi"></i></span><span><strong data-i18n="tap_to_pay">Tap to Pay</strong><small id="tap-status-sub">NFC contactless transfer</small></span><i class="fa-solid fa-arrow-right scan-arrow"></i>
         </a>
     </div>
 
-    <!-- FlowPay Style UPI Money Transfer Section -->
-    <div class="section-title" style="display: flex; justify-content: space-between; align-items: center;">
-        <h3>UPI Money Transfer</h3>
-        <span style="font-size: 0.75rem; color: var(--primary); font-weight: 700;">FlowPay UPI</span>
-    </div>
-    
-    <div class="quick-actions-grid" style="grid-template-columns: repeat(4, 1fr); margin-bottom: 20px;">
-        <a href="{{ url_for('pay') }}" class="action-tile">
-            <div class="tile-icon" style="background: rgba(0, 186, 242, 0.15); color: #00BAF2;"><i class="fa-solid fa-mobile-screen"></i></div>
-            <span>To Mobile</span>
-        </a>
-        <a href="{{ url_for('pay') }}" class="action-tile">
-            <div class="tile-icon" style="background: rgba(0, 185, 112, 0.15); color: #00B970;"><i class="fa-solid fa-building-columns"></i></div>
-            <span>To Bank A/c</span>
-        </a>
-        <a href="{{ url_for('wallet') }}" class="action-tile">
-            <div class="tile-icon" style="background: rgba(139, 92, 246, 0.15); color: #8B5CF6;"><i class="fa-solid fa-arrow-right-arrow-left"></i></div>
-            <span>To Self A/c</span>
-        </a>
-        <a href="{{ url_for('history') }}" class="action-tile">
-            <div class="tile-icon" style="background: rgba(255, 180, 0, 0.15); color: #FFB400;"><i class="fa-solid fa-wallet"></i></div>
-            <span>Check Balance</span>
-        </a>
-    </div>
+    <section class="home-actions" aria-label="Money actions">
+        <a href="{{ url_for('pay') }}" class="home-action"><span class="home-action-icon"><i class="fa-solid fa-paper-plane"></i></span><span>Send money</span></a>
+        <a href="{{ url_for('wallet') }}#receive" class="home-action"><span class="home-action-icon"><i class="fa-solid fa-arrow-down"></i></span><span>Receive money</span></a>
+        <a href="{{ url_for('ai_voice_page') }}" class="home-action" id="btn-ai-voice"><span class="home-action-icon"><i class="fa-solid fa-microphone"></i></span><span data-i18n="voice_to_pay">Voice Pay</span></a>
+        <a href="{{ url_for('merchant_dashboard') }}" class="home-action"><span class="home-action-icon"><i class="fa-solid fa-store"></i></span><span data-i18n="merchant_hub">Merchant Hub</span></a>
+    </section>
 
-    <!-- Main Balance Card & Offline Limit Card -->
-    <div class="cards-grid">
-        <!-- Balance Card -->
-        <div class="balance-card" style="background: linear-gradient(135deg, #002970 0%, #00BAF2 100%); border-color: rgba(0, 186, 242, 0.4);">
-            <div class="card-top">
-                <span class="card-label" style="color: rgba(255,255,255,0.9); font-weight: 700;"><i class="fa-solid fa-shield-halved"></i> FlowPay Bank Account</span>
-                <span class="badge {% if user.is_online %}badge-success{% else %}badge-warning{% endif %}">
-                    {% if user.is_online %}Online Active{% else %}Offline Sync Queue{% endif %}
-                </span>
-            </div>
-            <div class="balance-amount">
-                <span class="currency">₹</span>{{ "%.2f"|format(user.balance) }}
-            </div>
-            <div class="card-actions">
-                <a href="{{ url_for('wallet') }}" class="btn btn-sm btn-light">
-                    <i class="fa-solid fa-plus"></i> Load Balance
-                </a>
-                <a href="{{ url_for('pay') }}" class="btn btn-sm btn-light-outline">
-                    <i class="fa-solid fa-paper-plane"></i> Send Money
-                </a>
-            </div>
+    <section class="services-panel" id="flowpay-smart-tools" aria-labelledby="smart-tools-title">
+        <div class="home-section-heading"><h2 id="smart-tools-title">Offline-First &amp; Safety Tools</h2><a href="{{ url_for('support_center') }}" class="text-action">Security <i class="fa-solid fa-arrow-right"></i></a></div>
+        <div class="service-grid">
+            <a href="{{ url_for('nearby_page') }}" class="service-action" id="btn-nearby-discover"><span class="service-icon"><i class="fa-solid fa-tower-broadcast"></i></span><span>Nearby Devices</span></a>
+            <a href="{{ url_for('emergency_page') }}" class="service-action" id="btn-emergency-mode"><span class="service-icon"><i class="fa-solid fa-bolt"></i></span><span data-i18n="emergency_pay">Emergency Pay</span></a>
+            <a href="{{ url_for('groups_page') }}" class="service-action" id="btn-group-pay"><span class="service-icon"><i class="fa-solid fa-users"></i></span><span data-i18n="group_pay">Group Pay</span></a>
+            <a href="{{ url_for('reconcile_page') }}" class="service-action" id="btn-reconcile-now"><span class="service-icon"><i class="fa-solid fa-arrows-rotate"></i></span><span>Reconcile</span></a>
         </div>
+        <a href="{{ url_for('user_guide_page') }}" class="btn btn-light-outline w-100 mt-3" id="btn-user-guide" style="display:flex;align-items:center;justify-content:space-between;">
+            <span><i class="fa-solid fa-diagram-project"></i> <strong>User Guidelines &amp; Offline Flowchart</strong></span>
+            <i class="fa-solid fa-arrow-right"></i>
+        </a>
+    </section>
 
-        <!-- Offline Payment Capacity Card -->
-        <div class="balance-card gradient-secondary">
-            <div class="card-top">
-                <span class="card-label"><i class="fa-solid fa-wifi-slash"></i> Offline Payment Limit</span>
-                <span class="badge badge-info">₹2,000 / Txn Limit</span>
-            </div>
-            <div class="balance-amount">
-                <span class="currency">₹</span>{{ "%.2f"|format(user.offline_limit_remaining) }}
-                <span class="sub-text">of ₹{{ "%.0f"|format(user.offline_limit) }}</span>
-            </div>
-            <div class="card-actions">
-                {% if pending_count > 0 %}
-                <a href="{{ url_for('sync') }}" class="btn btn-sm btn-warning blink-effect">
-                    <i class="fa-solid fa-rotate"></i> Sync {{ pending_count }} Pending
-                </a>
-                {% else %}
-                <a href="{{ url_for('pay') }}" class="btn btn-sm btn-light-outline">
-                    <i class="fa-solid fa-bolt"></i> Pay Offline
-                </a>
-                {% endif %}
-            </div>
+    <section class="services-panel" id="services" aria-labelledby="services-title">
+        <div class="home-section-heading"><h2 id="services-title">Recharge &amp; bills</h2><a href="{{ url_for('bills_page') }}" class="text-action" id="more-services">More services <i class="fa-solid fa-arrow-right"></i></a></div>
+        <div class="service-grid">
+            <a href="{{ url_for('bills_page', service='Mobile recharge') }}" class="service-action"><span class="service-icon"><i class="fa-solid fa-mobile-screen-button"></i></span><span>Mobile recharge</span></a>
+            <a href="{{ url_for('bills_page', service='DTH recharge') }}" class="service-action"><span class="service-icon"><i class="fa-solid fa-tv"></i></span><span>DTH</span></a>
+            <a href="{{ url_for('bills_page', service='Electricity') }}" class="service-action"><span class="service-icon"><i class="fa-solid fa-bolt"></i></span><span>Electricity</span></a>
+            <a href="{{ url_for('bills_page', service='Water') }}" class="service-action"><span class="service-icon"><i class="fa-solid fa-droplet"></i></span><span>Water</span></a>
+            <a href="{{ url_for('bills_page', service='Gas') }}" class="service-action"><span class="service-icon"><i class="fa-solid fa-fire-flame-simple"></i></span><span>Gas</span></a>
+            <a href="{{ url_for('bills_page', service='Broadband') }}" class="service-action"><span class="service-icon"><i class="fa-solid fa-wifi"></i></span><span>Broadband</span></a>
+            <a href="{{ url_for('bills_page', service='Credit card') }}" class="service-action"><span class="service-icon"><i class="fa-regular fa-credit-card"></i></span><span>Credit card</span></a>
+            <a href="{{ url_for('bills_page', service='FASTag') }}" class="service-action"><span class="service-icon"><i class="fa-solid fa-road"></i></span><span>FASTag</span></a>
         </div>
-    </div>
+        <p class="service-note" id="service-note" role="status" aria-live="polite">Tap any service above to recharge or pay your bill.</p>
+    </section>
 
-    <!-- FlowPay Soundbox Voice Alert Simulator -->
-    <div class="card mb-4" style="background: rgba(11, 25, 54, 0.9); border: 1px solid var(--primary-glow); padding: 14px 18px; border-radius: var(--radius-md);">
-        <div style="display: flex; align-items: center; justify-content: space-between;">
-            <div style="display: flex; align-items: center; gap: 12px;">
-                <div style="width: 38px; height: 38px; border-radius: 50%; background: rgba(0, 186, 242, 0.2); display: flex; align-items: center; justify-content: center; color: var(--primary);">
-                    <i class="fa-solid fa-volume-high"></i>
-                </div>
-                <div>
-                    <h4 style="font-size: 0.9rem; font-weight: 700; margin: 0;">FlowPay Soundbox Voice Alerts</h4>
-                    <span style="font-size: 0.75rem; color: var(--text-secondary);">Real-time audio notification active</span>
-                </div>
-            </div>
-            <span class="badge badge-success">ACTIVE</span>
+    <section class="ai-strip-section" id="flowpay-ai-suite" aria-labelledby="ai-suite-title">
+        <div class="home-section-heading"><h2 id="ai-suite-title">FlowPay AI Assistants</h2><a href="{{ url_for('ai_hub_page') }}" class="text-action">Open all <i class="fa-solid fa-arrow-right"></i></a></div>
+        <div class="ai-strip">
+            <a href="{{ url_for('ai_voice_page') }}" class="ai-pill-card">
+                <span class="ai-pill-icon"><i class="fa-solid fa-microphone"></i></span>
+                <div><strong>AI Voice Pay</strong><small>Speak to pay</small></div>
+            </a>
+            <a href="{{ url_for('ai_fraud_page') }}" class="ai-pill-card">
+                <span class="ai-pill-icon"><i class="fa-solid fa-shield-halved"></i></span>
+                <div><strong>AI Fraud Guard</strong><small>Risk check</small></div>
+            </a>
+            <a href="{{ url_for('ai_expenses_page') }}" class="ai-pill-card">
+                <span class="ai-pill-icon"><i class="fa-solid fa-chart-pie"></i></span>
+                <div><strong>AI Expenses</strong><small>Smart tracker</small></div>
+            </a>
+            <a href="{{ url_for('ai_chat_page') }}" class="ai-pill-card">
+                <span class="ai-pill-icon"><i class="fa-solid fa-robot"></i></span>
+                <div><strong>AI Chatbot</strong><small>Instant help</small></div>
+            </a>
+            <a href="{{ url_for('ai_offline_page') }}" class="ai-pill-card">
+                <span class="ai-pill-icon"><i class="fa-solid fa-wifi"></i></span>
+                <div><strong>AI Offline</strong><small>Readiness</small></div>
+            </a>
         </div>
-    </div>
+    </section>
 
-    <!-- Recent Transactions Widget -->
-    <div class="section-header mt-4">
-        <h3>Recent Transactions</h3>
-        <a href="{{ url_for('history') }}" class="see-all">See All <i class="fa-solid fa-chevron-right"></i></a>
-    </div>
-
-    <div class="transactions-list">
-        {% if transactions %}
+    <section class="home-activity" aria-labelledby="recent-title">
+        <div class="home-section-heading"><h2 id="recent-title">Recent activity</h2><a href="{{ url_for('history') }}" class="text-action">See all <i class="fa-solid fa-arrow-right"></i></a></div>
+        <div class="transactions-list">
             {% for t in transactions %}
-            <div class="transaction-item">
-                <div class="tx-icon {% if t.is_offline %}tx-offline{% else %}tx-online{% endif %}">
-                    <i class="fa-solid {% if t.receiver_name == 'Loaded to Wallet' %}fa-arrow-down-left{% elif t.receiver_name == 'Withdrawn to Bank Account' %}fa-arrow-up-right{% else %}fa-paper-plane{% endif %}"></i>
-                </div>
-                <div class="tx-details">
-                    <div class="tx-title">{{ t.receiver_name }}</div>
-                    <div class="tx-sub">{{ t.date }} • {{ t.time }}</div>
-                </div>
-                <div class="tx-amount-col">
-                    <div class="tx-amount {% if 'Loaded' in t.receiver_name %}tx-plus{% else %}tx-minus{% endif %}">
-                        {% if 'Loaded' in t.receiver_name %}+{% else %}-{% endif %}₹{{ "%.2f"|format(t.amount) }}
-                    </div>
-                    <span class="status-tag {% if t.status == 'Synced' %}tag-synced{% else %}tag-pending{% endif %}">
-                        <i class="fa-solid {% if t.status == 'Synced' %}fa-check-double{% else %}fa-clock{% endif %}"></i>
-                        {{ t.status }}
-                    </span>
-                </div>
-            </div>
+            {% set is_received = (t.mode == 'TAP_RECEIVED') %}
+            <article class="transaction-item">
+                <div class="tx-icon {{ 'tx-received' if is_received else 'tx-online' }}"><i class="fa-solid {{ 'fa-arrow-down' if is_received else 'fa-arrow-up-right-from-square' }}"></i></div>
+                <div class="tx-details"><div class="tx-title">{{ 'From ' + t.recipient_name if is_received else t.recipient_name }}</div><div class="tx-sub">{{ 'Received' if is_received else 'Sent' }} · {{ t.created_at[:16]|replace('T', ' ') }}</div></div>
+                <div class="tx-amount-col"><div class="tx-amount {{ 'text-success' if is_received else '' }}">{{ '+' if is_received else '-' }} ₹{{ '%.2f'|format(t.amount|float) }}</div><span class="status-tag {{ 'tag-pending' if t.status in ('initiated', 'payment_request', 'pending_reconciliation', 'pending_settlement') else 'tag-' + t.status }}">{{ t.status|status_label }}</span></div>
+            </article>
+            {% else %}
+            <div class="home-empty"><i class="fa-solid fa-receipt"></i><span>Your recent payments will appear here.</span></div>
             {% endfor %}
-        {% else %}
-            <div class="empty-state">
-                <i class="fa-solid fa-receipt icon-empty"></i>
-                <p>No transactions yet.</p>
-            </div>
-        {% endif %}
-    </div>
+        </div>
+        <p class="home-security"><i class="fa-solid fa-shield-halved"></i> Your UPI PIN stays private in your bank or UPI app.</p>
+    </section>
 </div>
+
+<script>
+(function () {
+    var seedBtn = document.getElementById('btn-seed-demo');
+    if (seedBtn && !seedBtn.dataset.wired) {
+        seedBtn.dataset.wired = '1';
+        seedBtn.addEventListener('click', async function () {
+            try {
+                var res = await fetch('/api/offline/demo-seed', { method: 'POST' });
+                var data = await res.json();
+                var balEl = document.getElementById('home-demo-balance');
+                if (data.success && balEl) {
+                    balEl.textContent = '₹' + Number(data.balance || 5000).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                }
+                if (typeof window.showToast === 'function') {
+                    window.showToast(data.success ? 'Wallet Updated' : 'Notice', data.message, data.success ? 'success' : 'error');
+                }
+            } catch (_) {}
+        });
+    }
+})();
+</script>
 {% endblock %}

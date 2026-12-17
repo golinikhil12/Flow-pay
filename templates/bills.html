@@ -1,0 +1,348 @@
+{% extends "base.html" %}
+{% block title %}Recharge &amp; Bills - FlowPay{% endblock %}
+{% block content %}
+<style>
+.plan-grid { display:grid; gap:8px; margin-top:8px; }
+.plan-card {
+    display:flex; align-items:center; justify-content:space-between; text-align:left;
+    padding:11px 14px; border-radius:14px; cursor:pointer;
+    background:rgba(255,255,255,.88); border:1px solid rgba(18,59,112,.14); color:var(--deep);
+    transition:transform .16s ease, border-color .16s ease, background-color .16s ease;
+}
+.plan-card:hover { border-color:var(--deep); background:var(--mint); }
+.plan-card.selected { border:2px solid var(--deep); background:var(--mint); }
+.plan-card strong { font-family:var(--money); font-size:1rem; }
+.plan-card small { display:block; color:var(--muted); font-size:.76rem; }
+.phone-prefix-wrap { display:flex; align-items:center; gap:8px; }
+.phone-prefix-tag {
+    padding:11px 12px; border-radius:12px; background:var(--mint);
+    color:var(--deep); font-weight:700; border:1px solid rgba(18,59,112,.16);
+}
+.bill-status-overlay {
+    position:fixed; inset:0; z-index:1550;
+    display:flex; align-items:center; justify-content:center; padding:20px;
+    background:rgba(18,59,112,.25); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
+}
+.bill-status-overlay.hidden { display:none!important; }
+.bill-status-card {
+    width:min(350px,92vw); padding:26px 22px; border-radius:24px;
+    background:#fff; border:1px solid rgba(18,59,112,.12);
+    box-shadow:0 24px 54px rgba(18,59,112,.24); text-align:center;
+    animation:billPop .35s cubic-bezier(.22,1,.36,1) both;
+}
+.bill-anim-icon {
+    width:72px; height:72px; margin:0 auto 12px; border-radius:50%;
+    display:grid; place-items:center; color:#fff; font-size:1.85rem;
+}
+.bill-anim-icon.success { background:#16803D; animation:billPulse 1.3s ease-out infinite; }
+.bill-anim-icon.pending { background:#FFB400; color:#123B70; animation:billPulse 1.3s ease-out infinite; }
+.bill-anim-icon.failed { background:#DC2626; animation:billShake .4s ease; }
+@keyframes billPop { from { opacity:0; transform:scale(.84) translateY(12px); } to { opacity:1; transform:scale(1) translateY(0); } }
+@keyframes billPulse { 0% { box-shadow:0 0 0 0 rgba(22,128,61,.35); } 70% { box-shadow:0 0 0 18px rgba(22,128,61,0); } 100% { box-shadow:0 0 0 0 rgba(22,128,61,0); } }
+@keyframes billShake { 0%,100% { transform:translateX(0); } 25% { transform:translateX(-6px); } 75% { transform:translateX(6px); } }
+</style>
+
+<div class="page-wrapper">
+    <div class="page-header">
+        <a href="{{ url_for('index') }}" class="back-btn" aria-label="Back to home"><i class="fa-solid fa-arrow-left"></i></a>
+        <div><p class="eyebrow">FLOWPAY BILLS &amp; RECHARGE</p><h2>Recharge &amp; Bill Payments</h2></div>
+    </div>
+
+    <section class="balance-panel mb-4">
+        <div>
+            <span class="balance-label">Available Wallet Balance</span>
+            <strong id="bills-wallet-bal">₹{{ '{:,.2f}'.format(demo_balance) if demo_balance is not none else '5,000.00' }}</strong>
+            <small>Protected by Anti-Duplicate Payment Shield</small>
+        </div>
+        <span class="wallet-bank-icon"><i class="fa-solid fa-bolt"></i></span>
+    </section>
+
+    <section class="card mb-4">
+        <form id="bills-page-form">
+            <div class="form-group">
+                <label for="bill-service-select">Category</label>
+                <select id="bill-service-select" class="form-control">
+                    {% for s in ['Mobile recharge', 'DTH recharge', 'Electricity', 'Water', 'Gas', 'Broadband', 'Credit card', 'FASTag', 'Other Bill'] %}
+                    <option value="{{ s }}" {% if selected_service == s %}selected{% endif %}>{{ s }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="bill-operator-select" id="bill-operator-label">Select Operator / Provider</label>
+                <select id="bill-operator-select" class="form-control" required></select>
+            </div>
+
+            <div class="form-group">
+                <label for="bill-p-consumer" id="bill-consumer-label">Mobile / Consumer Number</label>
+                <div class="phone-prefix-wrap">
+                    <span id="india-prefix" class="phone-prefix-tag">+91</span>
+                    <input id="bill-p-consumer" class="form-control" placeholder="10-digit Indian number" required>
+                </div>
+            </div>
+
+            <div id="plans-wrapper" class="mb-3">
+                <label>Popular Plans / Quick Amounts (tap to select)</label>
+                <div id="plans-list" class="plan-grid"></div>
+            </div>
+
+            <div class="form-group">
+                <label for="bill-p-amount">Amount (₹)</label>
+                <div class="currency-input-wrapper">
+                    <span class="prefix">₹</span>
+                    <input id="bill-p-amount" type="number" min="1" max="50000" step="0.01" class="form-control lg-input" placeholder="0.00" required>
+                </div>
+            </div>
+
+            <div style="display:flex;gap:10px;">
+                <button type="button" id="bill-cancel-btn" class="btn btn-light-outline" style="flex:1;">Cancel</button>
+                <button type="submit" id="bill-submit-btn" class="btn btn-primary btn-lg" style="flex:2;"><i class="fa-solid fa-bolt"></i> Pay Now</button>
+            </div>
+        </form>
+    </section>
+</div>
+
+<!-- ANIMATED BILL STATUS OVERLAY (SUCCESSFUL / PENDING / CANCELLED) -->
+<div id="bill-status-overlay" class="bill-status-overlay hidden" role="dialog" aria-live="polite">
+    <div class="bill-status-card">
+        <div id="bill-anim-icon" class="bill-anim-icon success"><i id="bill-anim-fa" class="fa-solid fa-check"></i></div>
+        <h3 id="bill-status-title">Successful</h3>
+        <p id="bill-status-desc" class="mt-2"></p>
+        <p id="bill-status-sub" class="text-secondary mt-1"></p>
+        <a href="{{ url_for('index') }}" class="btn btn-primary w-100 mt-3">Back to Home</a>
+    </div>
+</div>
+
+<script>
+(function () {
+    var CATALOG = {
+        'Mobile recharge': {
+            isIndianMobile: true,
+            opLabel: 'Select Mobile Operator (Airtel / Jio / Vi / BSNL)',
+            idLabel: 'Indian Mobile Number (+91)',
+            idPlaceholder: '10-digit mobile number (e.g. 9876543210)',
+            operators: ['Airtel', 'Jio', 'Vi (Vodafone Idea)', 'BSNL'],
+            plans: [
+                { amt: 199, title: '₹199 · 1.5 GB/day', sub: '28 Days · Unlimited Calls + 100 SMS/day' },
+                { amt: 299, title: '₹299 · 2 GB/day', sub: '28 Days · Unlimited 5G + Calls' },
+                { amt: 479, title: '₹479 · 1.5 GB/day', sub: '56 Days · Unlimited Calls' },
+                { amt: 719, title: '₹719 · 2 GB/day', sub: '84 Days · Unlimited 5G + OTT' },
+                { amt: 2999, title: '₹2,999 · 2.5 GB/day', sub: '365 Days · Annual Unlimited Pack' }
+            ]
+        },
+        'DTH recharge': {
+            isIndianMobile: false,
+            opLabel: 'Select DTH Operator',
+            idLabel: 'Subscriber ID / Registered Mobile',
+            idPlaceholder: 'e.g. 1029384756',
+            operators: ['Tata Play', 'Airtel Digital TV', 'Dish TV', 'd2h', 'Sun Direct'],
+            plans: [
+                { amt: 249, title: '₹249 · Family Basic', sub: '30 Days · 180+ Channels' },
+                { amt: 359, title: '₹359 · Regional + Sports HD', sub: '30 Days · 240+ Channels' },
+                { amt: 499, title: '₹499 · All-in-One HD', sub: '30 Days · 300+ HD Channels' }
+            ]
+        },
+        'Electricity': {
+            isIndianMobile: false,
+            opLabel: 'Select Electricity Board',
+            idLabel: 'Consumer / Service Number',
+            idPlaceholder: 'e.g. USC-1049281',
+            operators: ['TSSPDCL (Telangana)', 'TNEB (Tamil Nadu)', 'BESCOM (Bangalore)', 'MSEDCL (Maharashtra)', 'Tata Power', 'Adani Electricity', 'BSES Rajdhani'],
+            plans: [
+                { amt: 680, title: '₹680 · Current Bill', sub: '142 kWh Units' },
+                { amt: 1240, title: '₹1,240 · Current Bill', sub: '235 kWh Units' },
+                { amt: 2150, title: '₹2,150 · Current Bill', sub: '380 kWh Units' }
+            ]
+        },
+        'Water': {
+            isIndianMobile: false,
+            opLabel: 'Select Water Board',
+            idLabel: 'CAN / Consumer ID',
+            idPlaceholder: 'e.g. CAN-882910',
+            operators: ['HMWSSB (Hyderabad)', 'BWSSB (Bangalore)', 'Chennai Metro Water', 'Delhi Jal Board', 'BMC Water'],
+            plans: [
+                { amt: 320, title: '₹320 · Monthly Water Bill', sub: 'Domestic Connection' },
+                { amt: 580, title: '₹580 · Bi-Monthly Water Bill', sub: 'Standard Slab' }
+            ]
+        },
+        'Gas': {
+            isIndianMobile: false,
+            opLabel: 'Select Gas Provider',
+            idLabel: 'LPG ID / BP Number',
+            idPlaceholder: 'e.g. 17-digit LPG ID',
+            operators: ['Indane Gas (IOCL)', 'HP Gas', 'Bharat Gas', 'Mahanagar Gas', 'IGL (Indraprastha Gas)'],
+            plans: [
+                { amt: 853, title: '₹853 · 14.2 kg Cylinder', sub: 'Domestic LPG Refill' },
+                { amt: 420, title: '₹420 · Piped Gas (PNG)', sub: 'Monthly Metered Bill' }
+            ]
+        },
+        'Broadband': {
+            isIndianMobile: false,
+            opLabel: 'Select Broadband ISP',
+            idLabel: 'Account / Landline Number',
+            idPlaceholder: 'e.g. 040-29182736',
+            operators: ['JioFiber', 'Airtel Xstream Fiber', 'ACT Fibernet', 'BSNL Bharat Fiber', 'Hathway'],
+            plans: [
+                { amt: 499, title: '₹499 · 40 Mbps', sub: '30 Days · Unlimited Data' },
+                { amt: 799, title: '₹799 · 100 Mbps', sub: '30 Days · Unlimited Data' },
+                { amt: 999, title: '₹999 · 150 Mbps + OTT', sub: '30 Days · Unlimited Data' }
+            ]
+        },
+        'Credit card': {
+            isIndianMobile: false,
+            opLabel: 'Select Card Issuing Bank',
+            idLabel: 'Last 4 Digits / Card Number',
+            idPlaceholder: 'e.g. XXXX-XXXX-XXXX-4821',
+            operators: ['HDFC Bank Credit Card', 'SBI Card', 'ICICI Bank Credit Card', 'Axis Bank Credit Card', 'Kotak Mahindra Card'],
+            plans: [
+                { amt: 1000, title: '₹1,000 · Minimum Due', sub: 'Quick Card Payment' },
+                { amt: 3500, title: '₹3,500 · Statement Due', sub: 'Instant Credit Card Settlement' }
+            ]
+        },
+        'FASTag': {
+            isIndianMobile: false,
+            opLabel: 'Select FASTag Issuer Bank',
+            idLabel: 'Vehicle Registration Number',
+            idPlaceholder: 'e.g. TS09AB1234',
+            operators: ['ICICI Bank FASTag', 'HDFC Bank FASTag', 'SBI FASTag', 'Paytm FASTag', 'Airtel Payments Bank FASTag', 'NHAI FASTag'],
+            plans: [
+                { amt: 200, title: '₹200 · Quick Toll Top-Up', sub: 'Instant Tag Balance' },
+                { amt: 500, title: '₹500 · Highway Pack', sub: 'Instant Tag Balance' },
+                { amt: 1000, title: '₹1,000 · Frequent Traveler', sub: 'Instant Tag Balance' },
+                { amt: 2000, title: '₹2,000 · Fleet Top-Up', sub: 'Instant Tag Balance' }
+            ]
+        },
+        'Other Bill': {
+            isIndianMobile: false,
+            opLabel: 'Select Service Provider',
+            idLabel: 'Consumer / Reference ID',
+            idPlaceholder: 'Enter account or reference ID',
+            operators: ['Municipal Tax', 'Housing Society', 'Education Fee', 'Insurance Premium'],
+            plans: [
+                { amt: 500, title: '₹500 · Standard Bill', sub: 'Wallet Payment' },
+                { amt: 1000, title: '₹1,000 · Standard Bill', sub: 'Wallet Payment' }
+            ]
+        }
+    };
+
+    var svcSelect = document.getElementById('bill-service-select');
+    var opSelect = document.getElementById('bill-operator-select');
+    var opLabel = document.getElementById('bill-operator-label');
+    var idLabel = document.getElementById('bill-consumer-label');
+    var idInput = document.getElementById('bill-p-consumer');
+    var prefixTag = document.getElementById('india-prefix');
+    var plansList = document.getElementById('plans-list');
+    var amtInput = document.getElementById('bill-p-amount');
+    var isSubmitting = false;
+
+    function showStatusOverlay(state, title, desc, sub, redirectHome) {
+        var overlay = document.getElementById('bill-status-overlay');
+        var iconBox = document.getElementById('bill-anim-icon');
+        var fa = document.getElementById('bill-anim-fa');
+        iconBox.className = 'bill-anim-icon ' + state;
+        fa.className = state === 'success' ? 'fa-solid fa-check'
+            : state === 'pending' ? 'fa-solid fa-hourglass-half' : 'fa-solid fa-xmark';
+        document.getElementById('bill-status-title').textContent = title;
+        document.getElementById('bill-status-desc').textContent = desc;
+        document.getElementById('bill-status-sub').textContent = sub || '';
+        overlay.classList.remove('hidden');
+        if (redirectHome) {
+            setTimeout(function () { window.location.href = "{{ url_for('index') }}"; }, 2400);
+        }
+    }
+
+    function renderService() {
+        var cfg = CATALOG[svcSelect.value] || CATALOG['Other Bill'];
+        opLabel.textContent = cfg.opLabel;
+        idLabel.textContent = cfg.idLabel;
+        idInput.placeholder = cfg.idPlaceholder;
+        prefixTag.style.display = cfg.isIndianMobile ? 'inline-block' : 'none';
+        if (cfg.isIndianMobile) {
+            idInput.setAttribute('maxlength', '10');
+            idInput.setAttribute('inputmode', 'numeric');
+        } else {
+            idInput.removeAttribute('maxlength');
+            idInput.setAttribute('inputmode', 'text');
+        }
+        opSelect.innerHTML = cfg.operators.map(function (op) {
+            return '<option value="' + op + '">' + op + '</option>';
+        }).join('');
+        plansList.innerHTML = cfg.plans.map(function (p) {
+            return '<button type="button" class="plan-card" data-amt="' + p.amt + '">' +
+                '<div><strong>' + p.title + '</strong><small>' + p.sub + '</small></div>' +
+                '<i class="fa-solid fa-chevron-right"></i></button>';
+        }).join('');
+        plansList.querySelectorAll('.plan-card').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                plansList.querySelectorAll('.plan-card').forEach(function (x) { x.classList.remove('selected'); });
+                btn.classList.add('selected');
+                amtInput.value = btn.dataset.amt;
+            });
+        });
+    }
+
+    svcSelect.addEventListener('change', renderService);
+    renderService();
+
+    document.getElementById('bill-cancel-btn').addEventListener('click', function () {
+        showStatusOverlay('failed', 'Payment Cancelled', 'You cancelled this bill payment.', 'Returning to Home…', true);
+    });
+
+    document.getElementById('bills-page-form').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (isSubmitting) return;
+
+        var service = svcSelect.value;
+        var operator = opSelect.value;
+        var consumerId = idInput.value.trim();
+        var amount = amtInput.value.trim();
+        var cfg = CATALOG[service] || CATALOG['Other Bill'];
+
+        if (cfg.isIndianMobile && !/^[6-9]\d{9}$/.test(consumerId)) {
+            showStatusOverlay('failed', 'Invalid Mobile Number', 'Enter a valid 10-digit Indian mobile number (+91).', 'Tap Back to Home or fix the number.', false);
+            return;
+        }
+
+        isSubmitting = true;
+        var btn = document.getElementById('bill-submit-btn');
+        btn.disabled = true;
+        showStatusOverlay('pending', 'Processing Payment…', 'Paying ₹' + Number(amount).toFixed(2) + ' to @' + operator, 'Checking Anti-Duplicate Shield…', false);
+
+        try {
+            var res = await fetch('/api/bills/pay', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    biller: service + ' - ' + operator,
+                    consumer_id: cfg.isIndianMobile ? ('+91 ' + consumerId) : consumerId,
+                    amount: amount,
+                    nonce: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()))
+                })
+            });
+            var data = await res.json();
+            if (data.success) {
+                if (data.balance !== undefined) {
+                    document.getElementById('bills-wallet-bal').textContent = '₹' + Number(data.balance).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                }
+                showStatusOverlay(
+                    'success',
+                    'Successful!',
+                    'Successful payment of ₹' + data.amount + ' to @' + operator,
+                    'Bill ID: ' + data.consumer_id + ' · Returning to Home…',
+                    true
+                );
+            } else if (data.status === 'pending') {
+                showStatusOverlay('pending', 'Payment Pending', data.message, 'Check History before retrying.', false);
+            } else {
+                showStatusOverlay('failed', 'Payment Failed', data.message || 'Unable to process bill.', 'No balance was deducted.', false);
+            }
+        } catch (_) {
+            showStatusOverlay('pending', 'Network Offline', 'Bill payment could not reach server.', 'Connect to internet and check History.', false);
+        } finally {
+            isSubmitting = false;
+            btn.disabled = false;
+        }
+    });
+})();
+</script>
+{% endblock %}

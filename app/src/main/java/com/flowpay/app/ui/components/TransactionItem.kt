@@ -123,7 +123,7 @@ fun TransactionItem(
                 Spacer(modifier = Modifier.height(2.dp))
 
                 when (transaction.status) {
-                    "OFFLINE_PENDING" -> {
+                    "OFFLINE_PENDING", "AWAITING_RECONCILIATION" -> {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = PendingAmber.copy(alpha = 0.2f)
@@ -140,7 +140,7 @@ fun TransactionItem(
                                 )
                                 Spacer(modifier = Modifier.width(2.dp))
                                 Text(
-                                    text = "OFFLINE PENDING",
+                                    text = if (transaction.status == "AWAITING_RECONCILIATION") "AWAITING REVIEW" else "DEMO PENDING",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = PendingAmber,
                                     fontSize = 9.sp,
@@ -166,7 +166,7 @@ fun TransactionItem(
                     }
                     else -> {
                         Text(
-                            text = if (transaction.mode == "OFFLINE") "OFFLINE SYNCED" else "SUCCESSFUL",
+                            text = "DEMO SUCCESS",
                             style = MaterialTheme.typography.labelMedium,
                             color = SuccessGreen,
                             fontSize = 10.sp,

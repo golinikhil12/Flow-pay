@@ -4,14 +4,23 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.flowpay.app.data.local.dao.GroupPaymentDao
 import com.flowpay.app.data.local.dao.NotificationDao
+import com.flowpay.app.data.local.dao.RecipientDao
+import com.flowpay.app.data.local.dao.SecurityAuditDao
 import com.flowpay.app.data.local.dao.TokenDao
 import com.flowpay.app.data.local.dao.TransactionDao
+import com.flowpay.app.data.local.dao.TrustedDeviceDao
 import com.flowpay.app.data.local.dao.UserDao
+import com.flowpay.app.data.local.entity.GroupPaymentEntity
 import com.flowpay.app.data.local.entity.NotificationEntity
+import com.flowpay.app.data.local.entity.RecipientEntity
+import com.flowpay.app.data.local.entity.SecurityAuditEntity
 import com.flowpay.app.data.local.entity.TokenEntity
 import com.flowpay.app.data.local.entity.TransactionEntity
+import com.flowpay.app.data.local.entity.TrustedDeviceEntity
 import com.flowpay.app.data.local.entity.UserEntity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,9 +31,13 @@ import kotlinx.coroutines.launch
         UserEntity::class,
         TransactionEntity::class,
         TokenEntity::class,
-        NotificationEntity::class
+        NotificationEntity::class,
+        TrustedDeviceEntity::class,
+        RecipientEntity::class,
+        GroupPaymentEntity::class,
+        SecurityAuditEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class FlowPayDatabase : RoomDatabase() {
@@ -33,10 +46,70 @@ abstract class FlowPayDatabase : RoomDatabase() {
     abstract fun transactionDao(): TransactionDao
     abstract fun tokenDao(): TokenDao
     abstract fun notificationDao(): NotificationDao
+    abstract fun trustedDeviceDao(): TrustedDeviceDao
+    abstract fun recipientDao(): RecipientDao
+    abstract fun groupPaymentDao(): GroupPaymentDao
+    abstract fun securityAuditDao(): SecurityAuditDao
 
     companion object {
         @Volatile
         private var INSTANCE: FlowPayDatabase? = null
+
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN idempotencyKey TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN nonce TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN deviceId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN providerRef TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN receiptSignature TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN isMerchantTx INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS trusted_devices (
+                        deviceId TEXT NOT NULL PRIMARY KEY,
+                        userId TEXT NOT NULL,
+                        deviceName TEXT NOT NULL,
+                        publicKeyEncoded TEXT NOT NULL,
+                        trustStatus TEXT NOT NULL,
+                        integrityStatus TEXT NOT NULL,
+                        registeredAt INTEGER NOT NULL,
+                        lastVerifiedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS recipients (
+                        upiId TEXT NOT NULL PRIMARY KEY,
+                        userId TEXT NOT NULL,
+                        name TEXT NOT NULL,
+                        isIdentityLocked INTEGER NOT NULL,
+                        identityLockHash TEXT NOT NULL,
+                        isEmergencyTrusted INTEGER NOT NULL,
+                        lastPaidAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS group_payments (
+                        groupId TEXT NOT NULL PRIMARY KEY,
+                        creatorUserId TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        totalAmount REAL NOT NULL,
+                        membersJson TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS security_audit_logs (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        userId TEXT NOT NULL,
+                        deviceId TEXT NOT NULL,
+                        eventType TEXT NOT NULL,
+                        severity TEXT NOT NULL,
+                        details TEXT NOT NULL,
+                        timestamp INTEGER NOT NULL
+                    )"""
+                )
+            }
+        }
 
         fun getDatabase(context: Context): FlowPayDatabase {
             return INSTANCE ?: synchronized(this) {
@@ -45,6 +118,7 @@ abstract class FlowPayDatabase : RoomDatabase() {
                     FlowPayDatabase::class.java,
                     "flowpay_database"
                 )
+                .addMigrations(MIGRATION_1_2)
                 .addCallback(DatabaseCallback())
                 .build()
                 INSTANCE = instance
@@ -108,7 +182,7 @@ abstract class FlowPayDatabase : RoomDatabase() {
                     receiverName = "Nikhil",
                     amount = 50000.0,
                     timestamp = System.currentTimeMillis() - 86400000L,
-                    status = "COMPLETED",
+                    status = "DEMO_SUCCESS",
                     mode = "ONLINE",
                     token = "WELCOME_TOKEN_NIKHIL",
                     paymentMethod = "State Bank of India",

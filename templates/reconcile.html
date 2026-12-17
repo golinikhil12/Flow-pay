@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block title %}Reconcile - FlowPay{% endblock %}
+{% block content %}
+<div class="page-wrapper">
+    <div class="page-header">
+        <a href="{{ url_for('index') }}" class="back-btn" aria-label="Back to home"><i class="fa-solid fa-arrow-left"></i></a>
+        <div><p class="eyebrow">SMART RECONCILIATION</p><h2>Transaction Reconciliation</h2></div>
+    </div>
+
+    <section class="card mb-4">
+        <div class="card-title"><i class="fa-solid fa-arrows-rotate text-primary"></i><h3>Sync &amp; Reconcile Records</h3></div>
+        <p id="rec-summary" class="text-secondary mt-2">{{ records|length }} server record(s) awaiting reconciliation or confirmation.</p>
+        <div id="rec-local-status" class="text-secondary mt-1" style="font-size:.82rem;"></div>
+        <button type="button" id="rec-run-btn" class="btn btn-primary btn-lg w-100 mt-3"><i class="fa-solid fa-arrows-rotate"></i> Sync &amp; Reconcile Now</button>
+    </section>
+
+    <section id="rec-local-card" class="card mb-4 hidden">
+        <div class="card-title"><i class="fa-solid fa-clock text-primary"></i><h3>Queued Offline Payments (On This Device)</h3></div>
+        <div id="rec-local-list" class="mt-3"></div>
+    </section>
+
+    <section class="card">
+        <div class="card-title"><i class="fa-solid fa-receipt text-primary"></i><h3>Pending &amp; Reconciling Records</h3></div>
+        <div id="rec-server-list" class="mt-3">
+            {% for r in records %}
+            <div class="transaction-item mb-2">
+                <div class="tx-details">
+                    <div class="tx-title">{{ r.recipient_name }}</div>
+                    <div class="tx-sub">{{ r.recipient_upi }} · {{ r.status|status_label }}</div>
+                </div>
+                <div class="tx-amount">₹{{ '%.2f'|format(r.amount|float) }}</div>
+            </div>
+            {% else %}
+            <p class="text-secondary">All server transactions are reconciled and up to date.</p>
+            {% endfor %}
+        </div>
+    </section>
+</div>
+<script>
+(function () {
+    var acct = document.body.dataset.accountKey || 'local-user';
+    var qKey = 'flowpay:offline-requests:' + acct;
+
+    function getLocalQueue() {
+        try { return JSON.parse(localStorage.getItem(qKey) || '[]'); } catch (_) { return []; }
+    }
+
+    function renderLocalQueue() {
+        var q = getLocalQueue();
+        var card = document.getElementById('rec-local-card');
+        var list = document.getElementById('rec-local-list');
+        var st = document.getElementById('rec-local-status');
+        if (st) st.textContent = q.length ? (q.length + ' offline payment(s) queued on this device ready to sync.') : '0 offline payments queued on this device.';
+        if (!card || !list) return;
+        if (!q.length) {
+            card.classList.add('hidden');
+            return;
+        }
+        card.classList.remove('hidden');
+        list.innerHTML = q.map(function (item) {
+            return '<div class="transaction-item mb-2"><div class="tx-details"><div class="tx-title">' +
+                (item.recipient_name || item.recipient_upi) + '</div><div class="tx-sub">' +
+                item.recipient_upi + ' · Offline Transaction Recorded</div></div><div class="tx-amount">₹' +
+                Number(item.amount).toFixed(2) + '</div></div>';
+        }).join('');
+    }
+    renderLocalQueue();
+
+    document.getElementById('rec-run-btn').addEventListener('click', async function () {
+        var btn = document.getElementById('rec-run-btn');
+        var out = document.getElementById('rec-summary');
+        if (!navigator.onLine) {
+            out.textContent = 'You are offline. Connect to internet to sync queued payments.';
+            return;
+        }
+        btn.disabled = true;
+        out.textContent = 'Syncing offline queue and reconciling with server…';
+
+        // 1. Sync any queued offline payments from this device
+        var q = getLocalQueue();
+        var remaining = [];
+        var syncedLocal = 0;
+        for (var i = 0; i < q.length; i++) {
+            try {
+                var r = await fetch('/api/offline/tap-send', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(q[i])
+                });
+                var d = await r.json();
+                if (d.success || r.status === 409) {
+                    syncedLocal++;
+                } else {
+                    remaining.push(q[i]);
+                }
+            } catch (_) {
+                remaining.push(q[i]);
+            }
+        }
+        try { localStorage.setItem(qKey, JSON.stringify(remaining)); } catch (_) {}
+        renderLocalQueue();
+
+        // 2. Run server-side reconciliation
+        try {
+            var res = await fetch('/api/offline/reconcile', { method: 'POST' });
+            var data = await res.json();
+            out.textContent = (syncedLocal ? ('Synced ' + syncedLocal + ' queued payment(s). ') : '') + (data.message || 'Reconciliation complete.');
+            if (Array.isArray(data.records)) {
+                var sList = document.getElementById('rec-server-list');
+                sList.innerHTML = data.records.length
+                    ? data.records.map(function (r) {
+                        return '<div class="transaction-item mb-2"><div class="tx-details"><div class="tx-title">' +
+                            r.recipient_name + '</div><div class="tx-sub">' + (r.recipient_upi || '') + ' · ' + r.status +
+                            '</div></div><div class="tx-amount">₹' + Number(r.amount).toFixed(2) + '</div></div>';
+                    }).join('')
+                    : '<p class="text-secondary">All server transactions are reconciled and up to date.</p>';
+            }
+        } catch (_) {
+            out.textContent = 'Connect to internet to reconcile pending records.';
+        } finally {
+            btn.disabled = false;
+        }
+    });
+})();
+</script>
+{% endblock %}

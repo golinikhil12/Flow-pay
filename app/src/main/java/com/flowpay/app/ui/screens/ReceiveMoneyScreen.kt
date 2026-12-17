@@ -1,12 +1,14 @@
 package com.flowpay.app.ui.screens
 
+import android.content.Intent
+import android.graphics.Bitmap
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -15,11 +17,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.Image
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.flowpay.app.data.local.entity.UserEntity
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
+import android.net.Uri
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -29,7 +37,21 @@ fun ReceiveMoneyScreen(
 ) {
     var requestedAmount by remember { mutableStateOf("") }
     val clipboardManager = LocalClipboardManager.current
-    val upiId = currentUser?.upiId ?: "nikhil@flowpay"
+    val context = LocalContext.current
+    val upiId = currentUser?.upiId.orEmpty()
+    val qrPayload = remember(upiId, currentUser?.name, requestedAmount) {
+        Uri.Builder().scheme("flowpay").authority("pay").appendQueryParameter("pa", upiId)
+            .appendQueryParameter("pn", currentUser?.name.orEmpty()).appendQueryParameter("am", requestedAmount)
+            .appendQueryParameter("kind", "offline-demo").build().toString()
+    }
+    val qrBitmap = remember(qrPayload) {
+        runCatching {
+            val matrix = QRCodeWriter().encode(qrPayload, BarcodeFormat.QR_CODE, 512, 512)
+            Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888).also { bitmap ->
+                for (x in 0 until 512) for (y in 0 until 512) bitmap.setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+            }
+        }.getOrNull()
+    }
 
     Scaffold(
         topBar = {
@@ -70,7 +92,7 @@ fun ReceiveMoneyScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Bank: ${currentUser?.bankName ?: "SBI"}",
+                            text = "FlowPay offline demo · simulated only",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -86,20 +108,8 @@ fun ReceiveMoneyScreen(
                                 .padding(16.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(
-                                    imageVector = Icons.Default.QrCode2,
-                                    contentDescription = "QR Code",
-                                    tint = Color.Black,
-                                    modifier = Modifier.size(150.dp)
-                                )
-                                Text(
-                                    text = "FlowPay Offline QR",
-                                    color = Color.Black,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                            if (qrBitmap != null) Image(bitmap = qrBitmap.asImageBitmap(), contentDescription = "FlowPay offline demo payment QR", modifier = Modifier.fillMaxSize())
+                            else Text("QR unavailable", color = Color.Black)
                         }
 
                         Spacer(modifier = Modifier.height(20.dp))
@@ -144,8 +154,12 @@ fun ReceiveMoneyScreen(
             // Share QR Button
             Button(
                 onClick = {
-                    val payload = "upi://pay?pa=$upiId&pn=${currentUser?.name}&am=$requestedAmount"
-                    clipboardManager.setText(AnnotatedString(payload))
+                    clipboardManager.setText(AnnotatedString(qrPayload))
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, "FlowPay offline demo request (not a bank payment): $qrPayload")
+                    }
+                    context.startActivity(Intent.createChooser(shareIntent, "Share FlowPay demo QR details"))
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -154,7 +168,7 @@ fun ReceiveMoneyScreen(
             ) {
                 Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Share QR / Copy UPI Link", fontWeight = FontWeight.Bold)
+                Text("Share demo QR details", fontWeight = FontWeight.Bold)
             }
         }
     }

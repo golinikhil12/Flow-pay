@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Help &amp; Security - FlowPay{% endblock %}
+{% block content %}
+<div class="page-wrapper">
+    <div class="page-header">
+        <a href="{{ url_for('index') }}" class="back-btn" aria-label="Back to home"><i class="fa-solid fa-arrow-left"></i></a>
+        <div><p class="eyebrow">FLOWPAY SECURITY &amp; SUPPORT</p><h2>Help, Trust &amp; Offline Integration</h2></div>
+    </div>
+
+    <section class="card mb-4" aria-labelledby="provider-status-title">
+        <div class="card-title"><i class="fa-solid fa-shield-halved text-primary"></i><h3 id="provider-status-title">Authorized Offline Payment Status</h3></div>
+        <p class="mt-2"><strong>Status:</strong> {{ provider.mode_label }}</p>
+        <p class="text-secondary mt-1"><strong>Provider:</strong> {{ provider.provider_name }}</p>
+        <details class="faq-item mt-2" open>
+            <summary>Integration Requirements (UPI Lite X / Authorized PSP)</summary>
+            <ul>
+                <li><strong>Bank / PSP:</strong> {{ provider.requirements.bank_or_psp_partnership }}</li>
+                <li><strong>Protocol:</strong> {{ provider.requirements.protocol }}</li>
+                <li><strong>Device Hardware:</strong> {{ provider.requirements.device_hardware }}</li>
+                <li><strong>Provisioning:</strong> {{ provider.requirements.provisioning }}</li>
+                <li><strong>Security:</strong> {{ provider.requirements.security }}</li>
+            </ul>
+        </details>
+    </section>
+
+    <section class="card mb-4" aria-labelledby="device-trust-title">
+        <div class="card-title"><i class="fa-solid fa-mobile-screen-button text-primary"></i><h3 id="device-trust-title">Device Trust &amp; Tamper Check</h3></div>
+        <p id="tamper-status-text" class="text-secondary mt-2">Checking browser &amp; device integrity…</p>
+        <button type="button" id="register-trusted-device" class="btn btn-primary w-100 mt-3"><i class="fa-solid fa-fingerprint"></i> Register &amp; Verify This Device</button>
+        <div id="trusted-devices-list" class="mt-3"></div>
+    </section>
+
+    <section class="card mb-4" aria-labelledby="limits-title">
+        <div class="card-title"><i class="fa-solid fa-sliders text-primary"></i><h3 id="limits-title">Dynamic Offline Spending Limits</h3></div>
+        <form id="offline-limits-form" class="mt-3">
+            <div class="form-group"><label for="limit-per-txn">Per-transaction limit (₹, max 500)</label><input type="number" id="limit-per-txn" class="form-control" min="1" max="500" value="500"></div>
+            <div class="form-group"><label for="limit-daily">Daily offline limit (₹, max 5000)</label><input type="number" id="limit-daily" class="form-control" min="1" max="5000" value="2000"></div>
+            <button type="submit" class="btn btn-primary w-100">Save Offline Limits</button>
+        </form>
+    </section>
+
+    <section class="card" aria-labelledby="faq-title">
+        <div class="card-title"><i class="fa-solid fa-circle-question text-primary"></i><h3 id="faq-title">Help &amp; Support</h3></div>
+        <a href="{{ url_for('user_guide_page') }}" class="btn btn-light-outline w-100 mt-2"><i class="fa-solid fa-diagram-project"></i> View User Guidelines &amp; Offline Flowchart</a>
+        <details class="faq-item"><summary>Why does Offline Mode show "Offline Payment Unavailable"?</summary><p>FlowPay never simulates money transfers or fake balances. Genuine offline transfers require an authorized UPI Lite X / sponsor-bank PSP integration and compatible NFC hardware.</p></details>
+        <details class="faq-item"><summary>What do the 6 payment statuses mean?</summary><p>Payment Request (awaiting confirmation), Offline Transaction Recorded, Pending Reconciliation, Pending Settlement, Provider-Confirmed Successful, and Failed Transaction.</p></details>
+        <details class="faq-item"><summary>Does FlowPay store my UPI PIN?</summary><p>Never. All UPI PIN entry happens inside your authorized bank or UPI application.</p></details>
+    </section>
+</div>
+{% endblock %}
