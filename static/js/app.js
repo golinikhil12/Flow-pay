@@ -8,7 +8,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (document.body.dataset.authenticated === 'true') localStorage.setItem('flowpay:last-authenticated', 'true');
     } catch (_) { /* Offline requests still remain usable for the current page. */ }
     const initializers = [
-        initSplash, initPullToRefresh, initAuthSwitch, initNetworkStatus, initOfflineBackgroundSync,
+        initSplash, initPullToRefresh, initOfflinePagePrecache, initAuthSwitch, initNetworkStatus, initOfflineBackgroundSync,
         initDashboardSearch, initHistoryTools, initSavedContacts, initLocalMoneyTools,
         initPaymentForm, initPaymentModeStatus, initServiceActions, initReceivingTools,
         initOfflineSync, initOfflinePayments, initPrintReport, updateSyncTimestamp,
@@ -18,6 +18,20 @@ document.addEventListener('DOMContentLoaded', () => {
         try { fn(); } catch (err) { console.error('FlowPay init error:', fn.name, err); }
     });
 });
+
+function initOfflinePagePrecache() {
+    if (!navigator.onLine || document.body.dataset.authenticated !== 'true' || !('caches' in window)) return;
+    const pages = ['/', '/home', '/tap-to-pay', '/history', '/reconcile'];
+    window.setTimeout(() => {
+        caches.open('flowpay-static-shell-v24').then(cache => {
+            pages.forEach(p => {
+                fetch(p, { credentials: 'same-origin' }).then(res => {
+                    if (res && res.ok && !res.redirected) cache.put(p, res.clone());
+                }).catch(() => {});
+            });
+        }).catch(() => {});
+    }, 600);
+}
 
 function initPullToRefresh() {
     const indicator = document.getElementById('fp-pull-refresh');

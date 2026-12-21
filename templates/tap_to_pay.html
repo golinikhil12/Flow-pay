@@ -240,6 +240,8 @@
                 renderReceiverButtons(box, cachedOffline, 'Offline Cached Nearby Devices');
             } else {
                 box.innerHTML = '<p class="text-secondary">Offline Mode: Tap NFC or enter the receiver UPI ID manually below.</p>';
+                var manualDetails = document.getElementById('manual-upi')?.closest('details');
+                if (manualDetails) manualDetails.open = true;
             }
             return;
         }
@@ -254,6 +256,8 @@
                 renderReceiverButtons(box, cachedOffline, 'Offline Cached Nearby Devices');
             } else {
                 box.innerHTML = '<p class="text-secondary">Offline Mode: Tap NFC or enter the receiver UPI ID manually below.</p>';
+                var manualDetails = document.getElementById('manual-upi')?.closest('details');
+                if (manualDetails) manualDetails.open = true;
             }
             return;
         }
@@ -274,6 +278,8 @@
                 renderReceiverButtons(box, cachedOffline, 'Offline Cached Nearby Devices');
             } else {
                 box.innerHTML = '<p class="text-secondary">Offline Mode: Tap NFC or enter the receiver UPI ID manually below.</p>';
+                var manualDetails = document.getElementById('manual-upi')?.closest('details');
+                if (manualDetails) manualDetails.open = true;
             }
             return;
         }
@@ -333,7 +339,10 @@
         if ('NDEFReader' in window) {
             try {
                 var ndef = new NDEFReader();
-                await ndef.scan();
+                Promise.race([
+                    ndef.scan(),
+                    new Promise(function (resolve) { setTimeout(resolve, 600); })
+                ]).catch(function () {});
                 ndef.onreading = function (event) {
                     for (var i = 0; i < event.message.records.length; i++) {
                         var txt = new TextDecoder().decode(event.message.records[i].data);
@@ -356,6 +365,8 @@
                 renderReceiverButtons(box, cachedOffline, 'Offline Cached Nearby Devices');
             } else {
                 box.innerHTML = '<p class="text-secondary">Offline Mode: Tap NFC or enter the receiver UPI ID manually below.</p>';
+                var manualDetails = document.getElementById('manual-upi')?.closest('details');
+                if (manualDetails) manualDetails.open = true;
             }
             return;
         }
