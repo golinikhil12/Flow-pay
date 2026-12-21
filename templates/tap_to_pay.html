@@ -64,17 +64,6 @@
                 <button type="button" id="manual-pay-btn" class="btn btn-light-outline w-100">Select Receiver</button>
             </div>
         </details>
-
-        <details class="faq-item mt-2">
-            <summary><i class="fa-solid fa-download text-primary"></i> Receiver: Display / Claim Offline Payment</summary>
-            <div class="mt-2">
-                <p class="text-secondary" style="font-size:.82rem;">If both phones are offline without NFC, paste the sender's Offline Claim Code to display the received amount immediately.</p>
-                <div style="display:flex;gap:8px;margin-top:8px;">
-                    <input type="text" id="offline-claim-input" class="form-control" placeholder="Paste FP-OFFLINE-... code">
-                    <button type="button" id="offline-claim-btn" class="btn btn-primary">Claim</button>
-                </div>
-            </div>
-        </details>
     </section>
 
     <!-- STEP 2: REVEALED AFTER TAPPING RECEIVER NAME -->
@@ -129,13 +118,9 @@
             <div><strong>Reference ID:</strong> <code id="off-tx-ref"></code></div>
             <div><strong>Time:</strong> <span id="off-tx-time"></span></div>
         </div>
-        <div class="mt-3" style="padding:12px;border-radius:14px;background:#F4F8FD;border:1px dashed #123B70;">
-            <strong style="font-size:.86rem;color:#123B70;"><i class="fa-solid fa-mobile-screen"></i> Show Receiver Offline Amount</strong>
-            <p class="text-secondary mt-1" style="font-size:.8rem;">Tap NFC or share this Offline Claim Code with the receiver so their screen displays the received amount even without internet:</p>
-            <div style="display:flex;gap:8px;margin-top:8px;">
-                <input type="text" id="off-tx-claim-code" class="form-control" readonly style="font-size:.78rem;">
-                <button type="button" id="off-tx-copy-claim" class="btn btn-light-outline">Copy</button>
-            </div>
+        <div style="margin-top:12px;padding:12px;border-radius:14px;background:#ECFDF5;border:1px solid #A7F3D0;text-align:center;">
+            <strong style="font-size:.92rem;color:#16803D;"><i class="fa-solid fa-circle-check"></i> Show This Screen to Receiver</strong>
+            <p class="text-secondary mt-1" style="font-size:.82rem;margin:4px 0 0;">Payment is saved securely. Hold phones together for NFC or it will sync automatically when internet returns.</p>
         </div>
         <div style="display:flex;gap:8px;margin-top:14px;">
             <a href="{{ url_for('history') }}" class="btn btn-light-outline" style="flex:1;text-align:center;">View History</a>
@@ -415,33 +400,20 @@
         var isSuccess = !!opts.success;
         var iconBox = statusCard.querySelector('span');
         var badge = document.getElementById('off-tx-badge');
-        var claimBox = document.getElementById('off-tx-claim-code')?.closest('div')?.parentElement;
         statusCard.style.borderColor = isSuccess ? '#16803D' : '#DC2626';
         if (iconBox) {
             iconBox.style.background = isSuccess ? '#16803D' : '#DC2626';
             iconBox.innerHTML = isSuccess ? '<i class="fa-solid fa-check"></i>' : '<i class="fa-solid fa-xmark"></i>';
         }
         if (badge) {
-            badge.className = 'status-tag ' + (isSuccess ? 'tag-pending' : 'tag-failed');
-            badge.textContent = isSuccess ? 'Offline Transaction Recorded · Success' : 'Offline Transaction Unsuccessful';
+            badge.className = 'status-tag ' + (isSuccess ? 'tag-settled' : 'tag-failed');
+            badge.textContent = isSuccess ? 'Paid Offline · Saved' : 'Payment Failed';
         }
         document.getElementById('off-tx-amt').textContent = '₹' + Number(opts.amount || 0).toFixed(2);
         document.getElementById('off-tx-to').textContent = (opts.recipientName || '') + (opts.recipientUpi ? (' (' + opts.recipientUpi + ')') : '');
         document.getElementById('off-tx-status').textContent = opts.statusMessage || '';
-        document.getElementById('off-tx-ref').textContent = opts.refId || 'N/A';
+        document.getElementById('off-tx-ref').textContent = 'FP-' + String(opts.refId || '0000').slice(0, 6).toUpperCase();
         document.getElementById('off-tx-time').textContent = new Date(opts.timeIso || Date.now()).toLocaleString();
-        if (claimBox) claimBox.style.display = isSuccess ? 'block' : 'none';
-        if (isSuccess && opts.claimCode) {
-            document.getElementById('off-tx-claim-code').value = opts.claimCode;
-            var copyClaimBtn = document.getElementById('off-tx-copy-claim');
-            if (copyClaimBtn) {
-                copyClaimBtn.onclick = function () {
-                    navigator.clipboard && navigator.clipboard.writeText(opts.claimCode).catch(function () {});
-                    copyClaimBtn.textContent = 'Copied!';
-                    setTimeout(function () { copyClaimBtn.textContent = 'Copy'; }, 1500);
-                };
-            }
-        }
         statusCard.classList.remove('hidden');
         statusCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
