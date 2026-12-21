@@ -85,37 +85,150 @@ function initNetworkStatus() {
 }
 
 let offlineSyncPromise = null;
+function getOfflineAccountKey() {
+    return document.body.dataset.accountKey || 'local-user';
+}
+function getOfflineQueueKey() {
+    return 'flowpay:offline-requests:' + getOfflineAccountKey();
+}
+function getOfflineHistoryKey() {
+    return 'flowpay:offline-tx-history:' + getOfflineAccountKey();
+}
+function getPendingOfflineQueue() {
+    try {
+        const list = JSON.parse(localStorage.getItem(getOfflineQueueKey()) || '[]');
+        return Array.isArray(list) ? list.filter(item => item && typeof item.id === 'string' && !item.syncedAt) : [];
+    } catch (_) {
+        return [];
+    }
+}
+function recordOfflineHistory(tx) {
+    if (!tx || !tx.id) return;
+    try {
+        const key = getOfflineHistoryKey();
+        const existing = JSON.parse(localStorage.getItem(key) || '[]');
+        const filtered = (Array.isArray(existing) ? existing : []).filter(row => row && row.id !== tx.id);
+        filtered.unshift(tx);
+        localStorage.setItem(key, JSON.stringify(filtered.slice(0, 60)));
+    } catch (_) {}
+}
+function markOfflineHistorySynced(id, status) {
+    try {
+        const key = getOfflineHistoryKey();
+        const existing = JSON.parse(localStorage.getItem(key) || '[]');
+        if (!Array.isArray(existing)) return;
+        const updated = existing.map(row => (row && row.id === id) ? { ...row, status: status || 'provider_confirmed', syncedAt: new Date().toISOString() } : row);
+        localStorage.setItem(key, JSON.stringify(updated));
+    } catch (_) {}
+}
+function getOfflineHistory() {
+    try {
+        const list = JSON.parse(localStorage.getItem(getOfflineHistoryKey()) || '[]');
+        return Array.isArray(list) ? list : [];
+    } catch (_) {
+        return [];
+    }
+}
+
 function initOfflineBackgroundSync() {
     const sync = () => { syncSavedOfflineRequests(); };
     window.addEventListener('online', sync);
-    window.setTimeout(sync, 350);
+    window.addEventListener('focus', sync);
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') sync();
+    });
+    window.setTimeout(sync, 300);
+    window.setInterval(() => {
+        if (navigator.onLine && getPendingOfflineQueue().length > 0) sync();
+    }, 12000);
 }
 
 async function syncSavedOfflineRequests() {
     if (!navigator.onLine) return 0;
     let authenticated = document.body.dataset.authenticated === 'true';
-    try { authenticated = authenticated || localStorage.getItem('flowpay:last-authenticated') === 'true'; } catch (_) { /* The server still enforces authentication. */ }
+    try { authenticated = authenticated || localStorage.getItem('flowpay:last-authenticated') === 'true'; } catch (_) {}
     if (!authenticated) return 0;
     if (offlineSyncPromise) return offlineSyncPromise;
+
+    const pending = getPendingOfflineQueue();
+    if (!pending.length) return 0;
+
+    const banner = document.getElementById('auto-reconcile-banner');
+    const titleEl = document.getElementById('auto-reconcile-title');
+    const copyEl = document.getElementById('auto-reconcile-copy');
+    if (banner) {
+        banner.classList.remove('hidden');
+        if (titleEl) titleEl.innerHTML = '<i class="fa-solid fa-arrows-rotate fa-spin"></i> Auto-Reconciling ' + pending.length + ' Offline Payment(s)…';
+        if (copyEl) copyEl.textContent = 'Automatic sync is enforced so offline transactions cannot be skipped.';
+    }
+
     offlineSyncPromise = (async () => {
-        let records = readLocalCollection('offline-requests').filter(item => item && typeof item.id === 'string');
-        const pending = records.filter(item => !item.syncedAt);
+        let allItems = [];
+        try { allItems = JSON.parse(localStorage.getItem(getOfflineQueueKey()) || '[]'); } catch (_) { allItems = []; }
+        if (!Array.isArray(allItems)) allItems = [];
+        let remaining = [];
         let synced = 0;
-        for (const item of pending) {
+
+        for (const item of allItems) {
+            if (!item || typeof item.id !== 'string' || item.syncedAt) continue;
             try {
-                const response = await fetch('/api/offline/sync', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(item) });
+                const endpoint = item.kind === 'offline_request' ? '/api/offline/sync' : '/api/offline/tap-send';
+                const response = await fetch(endpoint, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(item)
+                });
                 const data = await response.json();
-                if (!response.ok || !data.success) throw new Error(data.message || 'The request could not be synced.');
-                records = records.map(row => row.id === item.id ? { ...row, syncedAt: new Date().toISOString(), serverStatus: data.status } : row);
-                writeLocalCollection('offline-requests', records); synced++;
-            } catch (error) {
-                // Keep background reconciliation quiet; unresolved requests remain visible only in the account records.
+                if (response.ok && (data.success || response.status === 409)) {
+                    synced++;
+                    markOfflineHistorySynced(item.id, data.status || 'provider_confirmed');
+                } else {
+                    remaining.push(item);
+                }
+            } catch (_) {
+                remaining.push(item);
+            }
+        }
+
+        try { localStorage.setItem(getOfflineQueueKey(), JSON.stringify(remaining)); } catch (_) {}
+
+        if (synced > 0) {
+            try { await fetch('/api/offline/reconcile', { method: 'POST', credentials: 'same-origin' }); } catch (_) {}
+            try { localStorage.removeItem('flowpay:offline-reserved:' + getOfflineAccountKey()); } catch (_) {}
+            showToast('Auto-Reconciled', synced + ' offline payment(s) synced & settled automatically.', 'success');
+        }
+
+        if (banner) {
+            if (remaining.length === 0) {
+                banner.classList.add('hidden');
+            } else {
+                if (titleEl) titleEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> Reconciliation Required (' + remaining.length + ' pending)';
+                if (copyEl) copyEl.textContent = 'Finish reconciling pending offline payments before making new transfers.';
             }
         }
         return synced;
     })();
     try { return await offlineSyncPromise; } finally { offlineSyncPromise = null; }
 }
+
+window.FlowPayAutoReconcile = {
+    syncNow: syncSavedOfflineRequests,
+    getPendingCount: () => getPendingOfflineQueue().length,
+    recordOfflineHistory,
+    getOfflineHistory,
+    ensureReconciledBeforePay: async () => {
+        if (!navigator.onLine) return true;
+        if (getPendingOfflineQueue().length === 0) return true;
+        await syncSavedOfflineRequests();
+        if (getPendingOfflineQueue().length > 0) {
+            showToast('Reconciliation Required', 'Pending offline transactions must be reconciled before making a new payment.', 'error');
+            window.location.href = '/reconcile';
+            return false;
+        }
+        return true;
+    }
+};
 
 function initOfflineSync() {
     const button = document.getElementById('sync-now');

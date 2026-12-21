@@ -50,6 +50,11 @@ fun ScanQrScreen(onQrScanned: (qrPayload: String) -> Boolean, onBack: () -> Unit
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         hasCameraPermission = it
     }
+    LaunchedEffect(Unit) {
+        if (!hasCameraPermission) {
+            permissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
 
     Scaffold(topBar = {
         TopAppBar(

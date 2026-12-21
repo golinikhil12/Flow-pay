@@ -184,6 +184,44 @@
         applyHistoryFilters();
     });
 
+    // Merge locally recorded offline transactions (visible even when completely offline)
+    (function mergeLocalOfflineHistory() {
+        var container = document.getElementById('history-transactions');
+        if (!container) return;
+        var acct = document.body.dataset.accountKey || 'local-user';
+        var localList = [];
+        try { localList = JSON.parse(localStorage.getItem('flowpay:offline-tx-history:' + acct) || '[]'); } catch (_) {}
+        if (!Array.isArray(localList) || !localList.length) return;
+        var existingIds = new Set(Array.from(container.querySelectorAll('.history-transaction')).map(function (el) { return el.dataset.reference; }));
+        localList.slice().reverse().forEach(function (t) {
+            if (!t || !t.id || existingIds.has(t.id)) return;
+            var isRecv = t.mode === 'TAP_RECEIVED';
+            var bucket = (t.status === 'provider_confirmed' || t.status === 'settled') ? 'success' : (t.status === 'failed' ? 'failed' : 'processed');
+            var statusText = t.status === 'provider_confirmed' ? 'Provider-Confirmed Successful' : (t.status === 'pending_settlement' ? 'Pending Settlement (Offline)' : 'Offline Transaction Recorded');
+            var art = document.createElement('article');
+            art.className = 'transaction-item filterable-transaction history-transaction';
+            art.dataset.search = (t.recipient_name || '') + ' ' + (t.recipient_upi || '') + ' ' + t.id + ' ' + (t.note || '');
+            art.dataset.status = t.status || 'offline_recorded';
+            art.dataset.bucket = bucket;
+            art.dataset.direction = isRecv ? 'received' : 'sent';
+            art.dataset.date = (t.created_at || '').slice(0, 10);
+            art.dataset.amount = t.amount || '0';
+            art.dataset.reference = t.id;
+            art.innerHTML =
+                '<div class="tx-icon ' + (isRecv ? 'tx-received' : 'tx-online') + '"><i class="fa-solid ' + (isRecv ? 'fa-arrow-down' : 'fa-wifi') + '"></i></div>' +
+                '<div class="tx-details">' +
+                    '<div class="tx-title">' + (isRecv ? ('From ' + t.recipient_name) : t.recipient_name) + '</div>' +
+                    '<div class="tx-upi">' + (t.recipient_upi || '') + '</div>' +
+                    '<div class="tx-sub">' + (isRecv ? 'Received Offline' : 'Offline Tap') + ' · ' + (t.created_at || '').slice(0, 16).replace('T', ' ') + '</div>' +
+                '</div>' +
+                '<div class="tx-amount-col">' +
+                    '<div class="tx-amount ' + (isRecv ? 'text-success' : '') + '">' + (isRecv ? '+ ' : '- ') + '₹' + Number(t.amount || 0).toFixed(2) + '</div>' +
+                    '<span class="status-tag ' + (bucket === 'success' ? 'tag-settled' : 'tag-pending') + '">' + statusText + '</span>' +
+                '</div>';
+            container.prepend(art);
+        });
+    })();
+
     // Highlight active 'All' chip initially and run initial summary
     var firstChip = document.querySelector('.chip-filter[data-chip="all"]');
     if (firstChip) { firstChip.style.background = 'var(--deep)'; firstChip.style.color = '#fff'; }

@@ -90,7 +90,11 @@
         </header>
 
         <div class="network-banner hidden" id="network-banner" role="status" aria-live="polite">
-            <div><strong id="network-title">Offline Mode — Offline Payment Unavailable</strong><span id="network-copy">No authorized offline payment integration (such as UPI Lite X) is provisioned. Reconnect for Online UPI.</span></div>
+            <div><strong id="network-title">Offline Mode — Offline Tap-to-Pay Queue Active</strong><span id="network-copy">Offline Tap-to-Pay transactions are recorded locally and will auto-reconcile as soon as internet returns.</span></div>
+        </div>
+
+        <div class="network-banner hidden" id="auto-reconcile-banner" role="status" aria-live="polite" style="background:#123B70;color:#fff;border-bottom:1px solid rgba(255,255,255,.18);">
+            <div><strong id="auto-reconcile-title"><i class="fa-solid fa-arrows-rotate fa-spin"></i> Auto-Reconciling Offline Transactions…</strong><span id="auto-reconcile-copy">Syncing your offline payments before unlocking new transfers.</span></div>
         </div>
 
         <div id="toast-banner" class="toast-banner hidden" role="status" aria-live="polite">
@@ -118,7 +122,7 @@
     <div class="payment-loading hidden" id="payment-loading" role="status" aria-live="polite" aria-label="Processing payment">
         <span class="payment-spinner" aria-hidden="true"></span><strong>Processing payment...</strong><span>Please wait</span>
     </div>
-    <script src="{{ url_for('static', filename='js/app.js') }}?v=21" defer></script>
+    <script src="{{ url_for('static', filename='js/app.js') }}?v=22" defer></script>
     <script>
         (function () {
             var loader = document.getElementById('page-transition-loader');
@@ -149,6 +153,13 @@
                 if (recvClose && recvOverlay) {
                     recvClose.addEventListener('click', function () { recvOverlay.classList.add('hidden'); });
                 }
+                window.showFlowPayReceivedOverlay = function (opts) {
+                    if (!recvOverlay || !opts) return;
+                    var handle = (opts.senderUpi || opts.senderName || 'user').split('@')[0];
+                    document.getElementById('fp-recv-amount').textContent = '+ ₹' + Number(opts.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    document.getElementById('fp-recv-from').textContent = (opts.statusLabel ? (opts.statusLabel + ' · ') : '') + 'Amount received from @' + handle + ' (' + (opts.senderName || handle) + ')';
+                    recvOverlay.classList.remove('hidden');
+                };
                 var acct = document.body.dataset.accountKey || 'user';
                 var lastKey = 'flowpay:last-received-id:' + acct;
                 async function checkIncomingCredit() {
@@ -164,10 +175,11 @@
                         }
                         if (prevId !== d.latest.id) {
                             localStorage.setItem(lastKey, d.latest.id);
-                            var senderHandle = (d.latest.recipient_upi || d.latest.recipient_name || 'user').split('@')[0];
-                            document.getElementById('fp-recv-amount').textContent = '+ ₹' + Number(d.latest.amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                            document.getElementById('fp-recv-from').textContent = 'Amount received from @' + senderHandle + ' (' + (d.latest.recipient_name || senderHandle) + ')';
-                            recvOverlay.classList.remove('hidden');
+                            window.showFlowPayReceivedOverlay({
+                                amount: d.latest.amount,
+                                senderUpi: d.latest.recipient_upi,
+                                senderName: d.latest.recipient_name
+                            });
                             // Refresh displayed wallet balance if visible
                             fetch('/api/offline/wallet').then(function (w) { return w.json(); }).then(function (wd) {
                                 if (wd.success) {

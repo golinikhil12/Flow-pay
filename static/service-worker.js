@@ -1,4 +1,4 @@
-const FLOWPAY_CACHE = 'flowpay-static-shell-v21';
+const FLOWPAY_CACHE = 'flowpay-static-shell-v22';
 const FLOWPAY_ASSETS = [
     '/static/css/style.css',
     '/static/js/app.js',
@@ -7,6 +7,7 @@ const FLOWPAY_ASSETS = [
     '/static/manifest.json',
     '/static/offline-shell.html'
 ];
+const OFFLINE_PAGE_PATHS = new Set(['/tap-to-pay', '/home', '/history', '/reconcile', '/pay', '/offline']);
 
 self.addEventListener('install', event => {
     event.waitUntil(caches.open(FLOWPAY_CACHE).then(cache => cache.addAll(FLOWPAY_ASSETS)));
@@ -26,7 +27,7 @@ self.addEventListener('fetch', event => {
     const url = new URL(request.url);
     if (request.method !== 'GET' || url.origin !== self.location.origin) return;
 
-    if (request.mode === 'navigate' && (url.pathname === '/tap-to-pay' || url.pathname === '/home')) {
+    if (request.mode === 'navigate' && OFFLINE_PAGE_PATHS.has(url.pathname)) {
         event.respondWith(
             fetch(request).then(response => {
                 if (response.ok) {

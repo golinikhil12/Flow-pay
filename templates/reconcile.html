@@ -8,8 +8,12 @@
     </div>
 
     <section class="card mb-4">
-        <div class="card-title"><i class="fa-solid fa-arrows-rotate text-primary"></i><h3>Sync &amp; Reconcile Records</h3></div>
+        <div class="card-title" style="justify-content:space-between;">
+            <span style="display:flex;align-items:center;gap:8px;"><i class="fa-solid fa-arrows-rotate text-primary"></i><h3>Auto-Reconcile &amp; Sync</h3></span>
+            <span class="status-tag tag-settled" style="font-size:.75rem;">AUTO-SYNC ENFORCED</span>
+        </div>
         <p id="rec-summary" class="text-secondary mt-2">{{ records|length }} server record(s) awaiting reconciliation or confirmation.</p>
+        <p class="text-secondary mt-1" style="font-size:.82rem;">FlowPay automatically syncs offline transactions when internet returns and blocks new payments if reconciliation is skipped.</p>
         <div id="rec-local-status" class="text-secondary mt-1" style="font-size:.82rem;"></div>
         <button type="button" id="rec-run-btn" class="btn btn-primary btn-lg w-100 mt-3"><i class="fa-solid fa-arrows-rotate"></i> Sync &amp; Reconcile Now</button>
     </section>
@@ -65,6 +69,9 @@
         }).join('');
     }
     renderLocalQueue();
+    if (navigator.onLine && getLocalQueue().length > 0) {
+        setTimeout(function () { document.getElementById('rec-run-btn').click(); }, 250);
+    }
 
     document.getElementById('rec-run-btn').addEventListener('click', async function () {
         var btn = document.getElementById('rec-run-btn');
@@ -99,6 +106,9 @@
         }
         try { localStorage.setItem(qKey, JSON.stringify(remaining)); } catch (_) {}
         renderLocalQueue();
+    if (navigator.onLine && getLocalQueue().length > 0) {
+        setTimeout(function () { document.getElementById('rec-run-btn').click(); }, 250);
+    }
 
         // 2. Run server-side reconciliation
         try {

@@ -126,7 +126,14 @@ class MainActivity : ComponentActivity() {
         }
 
         val prefs = getSharedPreferences("flowpay_web_shell", MODE_PRIVATE)
-        val defaultUrl = prefs.getString("server_url", "http://192.168.31.2:5000") ?: "http://192.168.31.2:5000"
+        val productionUrl = "https://flow-pay-sable.vercel.app"
+        val savedUrl = prefs.getString("server_url", null)
+        val defaultUrl = if (savedUrl.isNullOrBlank() || savedUrl.startsWith("http://192.168.")) {
+            prefs.edit().putString("server_url", productionUrl).apply()
+            productionUrl
+        } else {
+            savedUrl
+        }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
