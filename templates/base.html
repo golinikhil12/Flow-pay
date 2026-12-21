@@ -8,9 +8,9 @@
     <title>{% block title %}FlowPay{% endblock %}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&family=Montserrat:wght@600;700;800&family=Nunito+Sans:wght@400;600;700&family=Outfit:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Poppins:wght@500;600;700;800&family=Roboto:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=21">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=23">
 </head>
 <body data-account-key="{{ session.get('email', 'local-user')|lower }}" data-authenticated="{{ 'true' if session.get('access_token') else 'false' }}">
     <div id="page-transition-loader" class="page-loader hidden" aria-hidden="true">
@@ -89,6 +89,10 @@
             {% endif %}
         </header>
 
+        <div id="fp-pull-refresh" class="hidden" style="text-align:center;padding:8px 12px;font-size:.82rem;font-weight:700;color:#123B70;background:#EAF1FA;border-bottom:1px solid rgba(18,59,112,.12);">
+            <i class="fa-solid fa-arrows-rotate"></i> <span id="fp-pull-text">Pull down to refresh</span>
+        </div>
+
         <div class="network-banner hidden" id="network-banner" role="status" aria-live="polite">
             <div><strong id="network-title">Offline Mode — Offline Tap-to-Pay Queue Active</strong><span id="network-copy">Offline Tap-to-Pay transactions are recorded locally and will auto-reconcile as soon as internet returns.</span></div>
         </div>
@@ -122,7 +126,7 @@
     <div class="payment-loading hidden" id="payment-loading" role="status" aria-live="polite" aria-label="Processing payment">
         <span class="payment-spinner" aria-hidden="true"></span><strong>Processing payment...</strong><span>Please wait</span>
     </div>
-    <script src="{{ url_for('static', filename='js/app.js') }}?v=22" defer></script>
+    <script src="{{ url_for('static', filename='js/app.js') }}?v=23" defer></script>
     <script>
         (function () {
             var loader = document.getElementById('page-transition-loader');
@@ -130,7 +134,7 @@
             var loaderTimer = null;
             function showLoaderSoon() {
                 clearTimeout(loaderTimer);
-                loaderTimer = setTimeout(function () { loader.classList.remove('hidden'); }, 350);
+                loaderTimer = setTimeout(function () { loader.classList.remove('hidden'); }, 700);
             }
             window.addEventListener('pageshow', function () { clearTimeout(loaderTimer); loader.classList.add('hidden'); });
             document.addEventListener('click', function (e) {
@@ -140,7 +144,6 @@
                 if (!href || href.startsWith('#') || href.startsWith('upi:') || a.target === '_blank') return;
                 showLoaderSoon();
             });
-            window.addEventListener('beforeunload', showLoaderSoon);
             if (document.body.dataset.authenticated === 'true') {
                 function pingBeacon() {
                     if (navigator.onLine) fetch('/api/offline/beacon', { method: 'POST' }).catch(function () {});

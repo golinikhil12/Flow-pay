@@ -8,7 +8,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (document.body.dataset.authenticated === 'true') localStorage.setItem('flowpay:last-authenticated', 'true');
     } catch (_) { /* Offline requests still remain usable for the current page. */ }
     const initializers = [
-        initSplash, initAuthSwitch, initNetworkStatus, initOfflineBackgroundSync,
+        initSplash, initPullToRefresh, initAuthSwitch, initNetworkStatus, initOfflineBackgroundSync,
         initDashboardSearch, initHistoryTools, initSavedContacts, initLocalMoneyTools,
         initPaymentForm, initPaymentModeStatus, initServiceActions, initReceivingTools,
         initOfflineSync, initOfflinePayments, initPrintReport, updateSyncTimestamp,
@@ -18,6 +18,46 @@ document.addEventListener('DOMContentLoaded', () => {
         try { fn(); } catch (err) { console.error('FlowPay init error:', fn.name, err); }
     });
 });
+
+function initPullToRefresh() {
+    const indicator = document.getElementById('fp-pull-refresh');
+    const textEl = document.getElementById('fp-pull-text');
+    if (!indicator) return;
+    let startY = 0;
+    let pulling = false;
+    let triggered = false;
+    document.addEventListener('touchstart', (e) => {
+        if (window.scrollY <= 0 && e.touches && e.touches.length === 1) {
+            startY = e.touches[0].clientY;
+            pulling = true;
+            triggered = false;
+        }
+    }, { passive: true });
+    document.addEventListener('touchmove', (e) => {
+        if (!pulling || !e.touches || e.touches.length !== 1) return;
+        const dy = e.touches[0].clientY - startY;
+        if (dy > 28 && window.scrollY <= 0) {
+            indicator.classList.remove('hidden');
+            if (dy > 82) {
+                triggered = true;
+                if (textEl) textEl.textContent = 'Release to refresh…';
+            } else {
+                triggered = false;
+                if (textEl) textEl.textContent = 'Pull down to refresh';
+            }
+        }
+    }, { passive: true });
+    document.addEventListener('touchend', () => {
+        if (!pulling) return;
+        pulling = false;
+        if (triggered) {
+            if (textEl) textEl.textContent = 'Refreshing…';
+            window.location.reload();
+        } else {
+            indicator.classList.add('hidden');
+        }
+    }, { passive: true });
+}
 
 function initSplash() {
     const splash = document.getElementById('app-splash');

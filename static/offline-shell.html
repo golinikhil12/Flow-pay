@@ -5,11 +5,16 @@
   <title>FlowPay</title><link rel="stylesheet" href="/static/css/style.css">
 </head>
 <body>
-  <main class="offline-shell-content" style="max-width:520px;margin:12vh auto;padding:28px;text-align:center;background:#fff;border:1px solid #e8edf3;border-radius:20px">
-    <img src="/static/images/flowpay_logo.png" alt="FlowPay" style="width:58px;height:58px;object-fit:contain">
-    <h1 style="color:#123B70;font-size:1.35rem">You’re offline</h1>
-    <p style="color:#64748b">Internet is required for this payment. Please try again when connected.</p>
-    <a href="/" style="display:inline-block;margin-top:10px;padding:12px 20px;border-radius:12px;background:#123B70;color:#fff;text-decoration:none;font-weight:700">Back to FlowPay</a>
+  <main class="offline-shell-content" style="max-width:460px;margin:6vh auto;padding:26px 22px;text-align:center;background:#fff;border:1px solid #e2e8f0;border-radius:24px;box-shadow:0 12px 32px rgba(18,59,112,.08)">
+    <img src="/static/images/offline_mode.jpg" alt="Offline Mode" style="width:180px;max-width:70%;height:auto;object-fit:contain;margin:0 auto 14px;display:block;border-radius:16px">
+    <span style="display:inline-block;padding:4px 12px;border-radius:999px;background:#EAF1FA;color:#123B70;font-size:.75rem;font-weight:700;letter-spacing:.04em;">OFFLINE MODE ACTIVE</span>
+    <h1 style="color:#123B70;font-size:1.3rem;margin:10px 0 6px;">You’re Currently Offline</h1>
+    <p style="color:#64748b;font-size:.9rem;line-height:1.5;margin:0 0 18px;">This feature requires an active internet connection. You can still use <strong>Tap to Pay (Offline)</strong> or view your cached History.</p>
+    <div style="display:grid;gap:10px;">
+      <a href="/tap-to-pay" style="display:block;padding:12px 18px;border-radius:12px;background:#123B70;color:#fff;text-decoration:none;font-weight:700">Open Tap to Pay (Offline)</a>
+      <a href="/history" style="display:block;padding:11px 18px;border-radius:12px;background:#EAF1FA;color:#123B70;text-decoration:none;font-weight:700">View Transaction History</a>
+      <button type="button" onclick="window.location.reload()" style="padding:11px 18px;border-radius:12px;background:#fff;color:#123B70;border:1px solid #cbd5e1;font-weight:700;cursor:pointer;">Retry Connection</button>
+    </div>
   </main>
 </body>
 </html>

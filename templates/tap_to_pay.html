@@ -183,18 +183,22 @@
 
         var fraudBadge = document.getElementById('auth-fraud-badge');
         if (fraudBadge) {
-            fraudBadge.textContent = 'Running AI Fraud Check…';
-            fetch('/api/ai/fraud-check', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ recipient_upi: receiverUpi, amount: document.getElementById('tap-amt').value || 100 })
-            }).then(function (r) { return r.json(); }).then(function (d) {
-                if (d.success) {
-                    fraudBadge.innerHTML = '<strong>AI Safety (' + d.risk_level.toUpperCase() + '):</strong> ' + d.advice;
-                }
-            }).catch(function () {
-                fraudBadge.textContent = 'Offline Mode: Verify recipient name before confirming.';
-            });
+            if (!navigator.onLine) {
+                fraudBadge.textContent = 'Offline Mode: Recipient verified locally.';
+            } else {
+                fraudBadge.textContent = 'Running AI Fraud Check…';
+                fetch('/api/ai/fraud-check', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ recipient_upi: receiverUpi, amount: document.getElementById('tap-amt').value || 100 })
+                }).then(function (r) { return r.json(); }).then(function (d) {
+                    if (d.success) {
+                        fraudBadge.innerHTML = '<strong>AI Safety (' + d.risk_level.toUpperCase() + '):</strong> ' + d.advice;
+                    }
+                }).catch(function () {
+                    fraudBadge.textContent = 'Offline Mode: Verify recipient name before confirming.';
+                });
+            }
         }
     }
 
@@ -229,9 +233,31 @@
         if (!rawUriOrCode) return false;
         var str = rawUriOrCode.trim();
         if (str.startsWith('FP-OFFLINE-')) {
-            try { str = decodeURIComponent(escape(atob(str.slice(11)))); } catch (_) { return false; }
+            if (!navigator.onLine) {
+            var cachedOffline = [];
+            try { cachedOffline = JSON.parse(localStorage.getItem('flowpay:cached-nearby') || '[]'); } catch (e) {}
+            if (cachedOffline.length) {
+                renderReceiverButtons(box, cachedOffline, 'Offline Cached Nearby Devices');
+            } else {
+                box.innerHTML = '<p class="text-secondary">Offline Mode: Tap NFC or enter the receiver UPI ID manually below.</p>';
+            }
+            return;
+        }
+
+        try { str = decodeURIComponent(escape(atob(str.slice(11)))); } catch (_) { return false; }
         }
         if (str.indexOf('offline-claim') === -1 && str.indexOf('from_upi=') === -1) return false;
+        if (!navigator.onLine) {
+            var cachedOffline = [];
+            try { cachedOffline = JSON.parse(localStorage.getItem('flowpay:cached-nearby') || '[]'); } catch (e) {}
+            if (cachedOffline.length) {
+                renderReceiverButtons(box, cachedOffline, 'Offline Cached Nearby Devices');
+            } else {
+                box.innerHTML = '<p class="text-secondary">Offline Mode: Tap NFC or enter the receiver UPI ID manually below.</p>';
+            }
+            return;
+        }
+
         try {
             var u = new URL(str.startsWith('http') ? str : str.replace('flowpay://', 'https://flowpay.local/'));
             var id = u.searchParams.get('id') || ('claim-' + Date.now());
@@ -241,7 +267,18 @@
             if (!(am > 0)) return false;
             var claimedKey = 'flowpay:claimed-ids:' + acctKey;
             var claimed = [];
-            try { claimed = JSON.parse(localStorage.getItem(claimedKey) || '[]'); } catch (_) {}
+            if (!navigator.onLine) {
+            var cachedOffline = [];
+            try { cachedOffline = JSON.parse(localStorage.getItem('flowpay:cached-nearby') || '[]'); } catch (e) {}
+            if (cachedOffline.length) {
+                renderReceiverButtons(box, cachedOffline, 'Offline Cached Nearby Devices');
+            } else {
+                box.innerHTML = '<p class="text-secondary">Offline Mode: Tap NFC or enter the receiver UPI ID manually below.</p>';
+            }
+            return;
+        }
+
+        try { claimed = JSON.parse(localStorage.getItem(claimedKey) || '[]'); } catch (_) {}
             if (claimed.indexOf(id) !== -1) {
                 alert('This offline payment receipt (' + id.slice(0, 8) + ') was already claimed.');
                 return true;
@@ -312,6 +349,17 @@
             } catch (_) {}
         }
 
+        if (!navigator.onLine) {
+            var cachedOffline = [];
+            try { cachedOffline = JSON.parse(localStorage.getItem('flowpay:cached-nearby') || '[]'); } catch (e) {}
+            if (cachedOffline.length) {
+                renderReceiverButtons(box, cachedOffline, 'Offline Cached Nearby Devices');
+            } else {
+                box.innerHTML = '<p class="text-secondary">Offline Mode: Tap NFC or enter the receiver UPI ID manually below.</p>';
+            }
+            return;
+        }
+
         try {
             var res = await fetch('/api/offline/beacon');
             var data = await res.json();
@@ -350,6 +398,43 @@
     document.getElementById('scan-nearby-btn').addEventListener('click', scanNearbyDevices);
     scanNearbyDevices();
 
+    function showLiveStatusResult(opts) {
+        var statusCard = document.getElementById('tap-offline-status-card');
+        if (!statusCard) return;
+        var isSuccess = !!opts.success;
+        var iconBox = statusCard.querySelector('span');
+        var badge = document.getElementById('off-tx-badge');
+        var claimBox = document.getElementById('off-tx-claim-code')?.closest('div')?.parentElement;
+        statusCard.style.borderColor = isSuccess ? '#16803D' : '#DC2626';
+        if (iconBox) {
+            iconBox.style.background = isSuccess ? '#16803D' : '#DC2626';
+            iconBox.innerHTML = isSuccess ? '<i class="fa-solid fa-check"></i>' : '<i class="fa-solid fa-xmark"></i>';
+        }
+        if (badge) {
+            badge.className = 'status-tag ' + (isSuccess ? 'tag-pending' : 'tag-failed');
+            badge.textContent = isSuccess ? 'Offline Transaction Recorded · Success' : 'Offline Transaction Unsuccessful';
+        }
+        document.getElementById('off-tx-amt').textContent = '₹' + Number(opts.amount || 0).toFixed(2);
+        document.getElementById('off-tx-to').textContent = (opts.recipientName || '') + (opts.recipientUpi ? (' (' + opts.recipientUpi + ')') : '');
+        document.getElementById('off-tx-status').textContent = opts.statusMessage || '';
+        document.getElementById('off-tx-ref').textContent = opts.refId || 'N/A';
+        document.getElementById('off-tx-time').textContent = new Date(opts.timeIso || Date.now()).toLocaleString();
+        if (claimBox) claimBox.style.display = isSuccess ? 'block' : 'none';
+        if (isSuccess && opts.claimCode) {
+            document.getElementById('off-tx-claim-code').value = opts.claimCode;
+            var copyClaimBtn = document.getElementById('off-tx-copy-claim');
+            if (copyClaimBtn) {
+                copyClaimBtn.onclick = function () {
+                    navigator.clipboard && navigator.clipboard.writeText(opts.claimCode).catch(function () {});
+                    copyClaimBtn.textContent = 'Copied!';
+                    setTimeout(function () { copyClaimBtn.textContent = 'Copy'; }, 1500);
+                };
+            }
+        }
+        statusCard.classList.remove('hidden');
+        statusCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
     async function executeTapTransfer() {
         if (!selectedReceiver || isProcessing) return;
         if (navigator.onLine && window.FlowPayAutoReconcile && window.FlowPayAutoReconcile.ensureReconciledBeforePay) {
@@ -358,13 +443,27 @@
         }
         var amt = document.getElementById('tap-amt').value.trim();
         if (!amt || Number(amt) <= 0) {
-            alert('Please enter a valid amount.');
+            showLiveStatusResult({
+                success: false,
+                amount: 0,
+                recipientName: selectedReceiver.name,
+                recipientUpi: selectedReceiver.upi,
+                statusMessage: 'Failed: Enter a valid amount greater than ₹0.',
+                refId: 'ERR-INVALID-AMOUNT'
+            });
             document.getElementById('tap-amt').focus();
             return;
         }
         var amtNum = Number(amt);
         if (!navigator.onLine && amtNum > getLocalDisplayBalance()) {
-            alert('Insufficient Offline Wallet Balance (₹' + getLocalDisplayBalance().toFixed(2) + ' available).');
+            showLiveStatusResult({
+                success: false,
+                amount: amtNum,
+                recipientName: selectedReceiver.name,
+                recipientUpi: selectedReceiver.upi,
+                statusMessage: 'Failed: Insufficient Offline Wallet Balance (₹' + getLocalDisplayBalance().toFixed(2) + ' available).',
+                refId: 'ERR-INSUFFICIENT-OFFLINE-BALANCE'
+            });
             return;
         }
         isProcessing = true;
@@ -398,35 +497,43 @@
         if ('NDEFReader' in window) {
             try {
                 var ndef = new NDEFReader();
-                await ndef.write({ records: [{ recordType: 'url', data: claimUri }] });
+                await Promise.race([
+                    ndef.write({ records: [{ recordType: 'url', data: claimUri }] }),
+                    new Promise(function (resolve) { setTimeout(resolve, 900); })
+                ]);
             } catch (_) {}
         }
 
-        var resBox = document.getElementById('tap-page-result');
         if (navigator.onLine) {
             try {
                 var res = await fetch('/api/offline/tap-send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
                 var data = await res.json();
-                await new Promise(function (r) { setTimeout(r, 1100); });
+                await new Promise(function (r) { setTimeout(r, 900); });
                 if (data.success) {
                     if (data.balance !== undefined && balEl) {
                         balEl.textContent = '₹' + Number(data.balance).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                     }
                     overlayMsg.innerHTML = '<strong><i class="fa-solid fa-circle-check" style="color:#16803D;"></i> Successful! ' + data.message + '</strong><br><small>Returning to Home…</small>';
-                    setTimeout(function () { window.location.href = "{{ url_for('index') }}"; }, 1400);
+                    setTimeout(function () { window.location.href = "{{ url_for('index') }}"; }, 1300);
                     return;
                 } else {
-                    overlayMsg.innerHTML = '<strong style="color:#DC2626;"><i class="fa-solid fa-circle-xmark"></i> Failed: ' + data.message + '</strong>';
-                    setTimeout(function () { overlay.classList.add('hidden'); }, 1800);
-                    resBox.classList.remove('hidden');
-                    resBox.innerHTML = '<strong>Failed:</strong> ' + data.message;
+                    overlay.classList.add('hidden');
+                    showLiveStatusResult({
+                        success: false,
+                        amount: amtNum,
+                        recipientName: payload.recipient_name,
+                        recipientUpi: payload.recipient_upi,
+                        statusMessage: 'Failed: ' + (data.message || 'Transaction declined.'),
+                        refId: reqId,
+                        timeIso: nowIso
+                    });
                     isProcessing = false;
                     return;
                 }
             } catch (_) {}
         }
 
-        // COMPLETE OFFLINE MODE: Reserve balance, queue for enforced auto-reconcile, record in offline history, and show full status + receiver claim code
+        // COMPLETE OFFLINE MODE: Reserve balance, queue for enforced auto-reconcile, record in offline history, and show live status + receiver claim code
         try {
             var qKey = 'flowpay:offline-requests:' + acctKey;
             var q = JSON.parse(localStorage.getItem(qKey) || '[]');
@@ -453,28 +560,19 @@
             }
         } catch (_) {}
 
-        await new Promise(function (r) { setTimeout(r, 950); });
+        await new Promise(function (r) { setTimeout(r, 750); });
         overlay.classList.add('hidden');
-
-        var statusCard = document.getElementById('tap-offline-status-card');
-        if (statusCard) {
-            document.getElementById('off-tx-amt').textContent = '₹' + payload.amount;
-            document.getElementById('off-tx-to').textContent = payload.recipient_name + ' (' + payload.recipient_upi + ')';
-            document.getElementById('off-tx-ref').textContent = reqId;
-            document.getElementById('off-tx-time').textContent = new Date(nowIso).toLocaleString();
-            var claimCode = 'FP-OFFLINE-' + btoa(unescape(encodeURIComponent(claimUri)));
-            document.getElementById('off-tx-claim-code').value = claimCode;
-            var copyClaimBtn = document.getElementById('off-tx-copy-claim');
-            if (copyClaimBtn) {
-                copyClaimBtn.onclick = function () {
-                    navigator.clipboard && navigator.clipboard.writeText(claimCode).catch(function () {});
-                    copyClaimBtn.textContent = 'Copied!';
-                    setTimeout(function () { copyClaimBtn.textContent = 'Copy'; }, 1500);
-                };
-            }
-            statusCard.classList.remove('hidden');
-            statusCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        }
+        var claimCode = 'FP-OFFLINE-' + btoa(unescape(encodeURIComponent(claimUri)));
+        showLiveStatusResult({
+            success: true,
+            amount: amtNum,
+            recipientName: payload.recipient_name,
+            recipientUpi: payload.recipient_upi,
+            statusMessage: 'Success (Recorded Offline) · Auto-Reconcile will sync when online.',
+            refId: reqId,
+            timeIso: nowIso,
+            claimCode: claimCode
+        });
         isProcessing = false;
     }
 
@@ -490,7 +588,14 @@
         if (isProcessing) return;
         var pin = document.getElementById('auth-app-pin').value.trim();
         if (!/^\d{4}$/.test(pin)) {
-            alert('Enter a 4-digit App PIN to confirm.');
+            showLiveStatusResult({
+                success: false,
+                amount: Number(document.getElementById('tap-amt').value || 0),
+                recipientName: selectedReceiver ? selectedReceiver.name : '',
+                recipientUpi: selectedReceiver ? selectedReceiver.upi : '',
+                statusMessage: 'Failed: Enter a valid 4-digit App PIN to confirm.',
+                refId: 'ERR-INVALID-PIN'
+            });
             return;
         }
         document.getElementById('auth-app-pin').value = '';
