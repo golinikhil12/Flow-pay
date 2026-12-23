@@ -164,6 +164,34 @@
                     recvOverlay.classList.remove('hidden');
                 };
                 var acct = document.body.dataset.accountKey || 'user';
+                window.onFlowPayBleCredit = function (data) {
+                    if (!data || !(data.amount > 0)) return;
+                    var amt = Number(data.amount);
+                    try {
+                        var credKey = 'flowpay:offline-credited:' + acct;
+                        var prevCred = parseFloat(localStorage.getItem(credKey) || '0') || 0;
+                        localStorage.setItem(credKey, String((prevCred + amt).toFixed(2)));
+                    } catch (_) {}
+                    if (window.FlowPayAutoReconcile && window.FlowPayAutoReconcile.recordOfflineHistory) {
+                        window.FlowPayAutoReconcile.recordOfflineHistory({
+                            id: data.id || ('ble-' + Date.now()),
+                            recipient_name: data.sender || 'FlowPay User',
+                            recipient_upi: (data.sender || 'user') + '@flowpay',
+                            amount: amt.toFixed(2),
+                            mode: 'TAP_RECEIVED',
+                            status: 'pending_settlement',
+                            note: 'Offline Instant Credit (BLE)',
+                            created_at: new Date().toISOString()
+                        });
+                    }
+                    window.showFlowPayReceivedOverlay({
+                        amount: amt,
+                        senderUpi: (data.sender || 'user') + '@flowpay',
+                        senderName: data.sender || 'FlowPay User',
+                        statusLabel: 'Instant Offline Credit'
+                    });
+                    if (window.refreshFlowPayOfflineBalances) window.refreshFlowPayOfflineBalances();
+                };
                 var lastKey = 'flowpay:last-received-id:' + acct;
                 async function checkIncomingCredit() {
                     if (!navigator.onLine || !recvOverlay) return;

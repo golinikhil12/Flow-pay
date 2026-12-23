@@ -4,14 +4,28 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.app.Activity
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
+import android.bluetooth.le.AdvertiseCallback
+import android.bluetooth.le.AdvertiseData
+import android.bluetooth.le.AdvertiseSettings
+import android.bluetooth.le.BluetoothLeScanner
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognizerIntent
+import java.nio.ByteBuffer
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -134,7 +148,51 @@ class MainActivity : ComponentActivity() {
                 for (i in 0 until minOf(arr.length(), 49)) {
                     next.put(arr.get(i))
                 }
-                prefs.edit().putString("pending_txs", next.toString()).apply()
+                val prevSent = prefs.getString("offline_sent", "0")?.toDoubleOrNull() ?: 0.0
+                val amt = obj.optString("amount", "0").toDoubleOrNull() ?: 0.0
+                prefs.edit()
+                    .putString("pending_txs", next.toString())
+                    .putString("offline_sent", String.format(java.util.Locale.US, "%.2f", prevSent + amt))
+                    .apply()
+            } catch (_: Exception) {}
+        }
+
+        @JavascriptInterface
+        fun syncAccountSnapshot(upiId: String, fullName: String, balanceStr: String) {
+            val prefs = getSharedPreferences("flowpay_offline_native", MODE_PRIVATE)
+            val cleanedBal = balanceStr.replace(Regex("[^0-9.]"), "")
+            val parsedBal = cleanedBal.toDoubleOrNull() ?: return
+            prefs.edit()
+                .putString("upi_id", upiId.trim())
+                .putString("full_name", fullName.trim())
+                .putString("bank_balance", String.format(java.util.Locale.US, "%.2f", parsedBal))
+                .apply()
+        }
+
+        @JavascriptInterface
+        fun getAccountSnapshot(): String {
+            val prefs = getSharedPreferences("flowpay_offline_native", MODE_PRIVATE)
+            val obj = org.json.JSONObject()
+            obj.put("upi_id", prefs.getString("upi_id", "") ?: "")
+            obj.put("full_name", prefs.getString("full_name", "") ?: "")
+            obj.put("bank_balance", prefs.getString("bank_balance", "5000.00") ?: "5000.00")
+            obj.put("offline_sent", prefs.getString("offline_sent", "0.00") ?: "0.00")
+            obj.put("offline_received", prefs.getString("offline_received", "0.00") ?: "0.00")
+            return obj.toString()
+        }
+
+        @JavascriptInterface
+        fun broadcastOfflinePayment(txJson: String) {
+            saveOfflineTx(txJson)
+            try {
+                val obj = org.json.JSONObject(txJson)
+                val amtRupees = obj.optString("amount", "0").toDoubleOrNull() ?: 0.0
+                val paise = (amtRupees * 100.0).toInt().coerceAtLeast(1)
+                val txIdHash = obj.optString("id", System.currentTimeMillis().toString()).hashCode()
+                val prefs = getSharedPreferences("flowpay_offline_native", MODE_PRIVATE)
+                val myUpi = (prefs.getString("upi_id", "") ?: "").substringBefore("@").lowercase()
+                val recvUpi = obj.optString("recipient_upi", "").substringBefore("@").lowercase()
+                startBlePaymentBroadcast(paise, txIdHash, myUpi, recvUpi)
             } catch (_: Exception) {}
         }
 
@@ -159,6 +217,141 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var activeBleScanner: BluetoothLeScanner? = null
+    private var activeAdvertiseCallback: AdvertiseCallback? = null
+    private val bleHandler = Handler(Looper.getMainLooper())
+    private val BLE_MANUFACTURER_ID = 0xF109
+
+    private fun padAscii8(s: String): ByteArray {
+        val clean = s.lowercase().replace(Regex("[^a-z0-9._-]"), "").take(8)
+        val out = ByteArray(8) { 0 }
+        val bytes = clean.toByteArray(Charsets.US_ASCII)
+        System.arraycopy(bytes, 0, out, 0, minOf(bytes.size, 8))
+        return out
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startBlePaymentBroadcast(paise: Int, txIdHash: Int, senderHandle: String, receiverHandle: String) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_ADVERTISE) != PackageManager.PERMISSION_GRANTED) {
+                return
+            }
+            val bm = getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager ?: return
+            val adapter: BluetoothAdapter = bm.adapter ?: return
+            if (!adapter.isEnabled) return
+            val advertiser = adapter.bluetoothLeAdvertiser ?: return
+
+            val prefs = getSharedPreferences("flowpay_offline_native", MODE_PRIVATE)
+            val seen = prefs.getStringSet("seen_ble_hashes", emptySet())?.toMutableSet() ?: mutableSetOf()
+            seen.add(txIdHash.toString())
+            prefs.edit().putStringSet("seen_ble_hashes", seen).apply()
+
+            val buf = ByteBuffer.allocate(24)
+            buf.putInt(paise)
+            buf.putInt(txIdHash)
+            buf.put(padAscii8(senderHandle))
+            buf.put(padAscii8(receiverHandle))
+
+            val settings = AdvertiseSettings.Builder()
+                .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
+                .setTxPowerLevel(AdvertiseSettings.TX_POWER_HIGH)
+                .setConnectable(false)
+                .setTimeout(12000)
+                .build()
+            val data = AdvertiseData.Builder()
+                .setIncludeDeviceName(false)
+                .addManufacturerData(BLE_MANUFACTURER_ID, buf.array())
+                .build()
+
+            activeAdvertiseCallback?.let { try { advertiser.stopAdvertising(it) } catch (_: Exception) {} }
+            val cb = object : AdvertiseCallback() {}
+            activeAdvertiseCallback = cb
+            advertiser.startAdvertising(settings, data, cb)
+            bleHandler.postDelayed({
+                try { advertiser.stopAdvertising(cb) } catch (_: Exception) {}
+            }, 12000)
+        } catch (_: Exception) {}
+    }
+
+    private val bleScanCallback = object : ScanCallback() {
+        override fun onScanResult(callbackType: Int, result: ScanResult?) {
+            val bytes = result?.scanRecord?.getManufacturerSpecificData(BLE_MANUFACTURER_ID) ?: return
+            if (bytes.size < 24) return
+            val buf = ByteBuffer.wrap(bytes)
+            val paise = buf.int
+            val txIdHash = buf.int
+            val senderBytes = ByteArray(8)
+            val recvBytes = ByteArray(8)
+            buf.get(senderBytes)
+            buf.get(recvBytes)
+            val senderHandle = String(senderBytes, Charsets.US_ASCII).trim { it == '\u0000' }
+            val recvHandle = String(recvBytes, Charsets.US_ASCII).trim { it == '\u0000' }
+            if (paise <= 0) return
+
+            val prefs = getSharedPreferences("flowpay_offline_native", MODE_PRIVATE)
+            val seen = prefs.getStringSet("seen_ble_hashes", emptySet())?.toMutableSet() ?: mutableSetOf()
+            if (seen.contains(txIdHash.toString())) return
+
+            val myHandle = (prefs.getString("upi_id", "") ?: "").substringBefore("@").lowercase().take(8)
+            if (myHandle.isNotEmpty() && recvHandle.isNotEmpty() && myHandle != recvHandle) return
+
+            seen.add(txIdHash.toString())
+            val prevRecv = prefs.getString("offline_received", "0")?.toDoubleOrNull() ?: 0.0
+            val rupees = paise / 100.0
+            prefs.edit()
+                .putStringSet("seen_ble_hashes", seen)
+                .putString("offline_received", String.format(java.util.Locale.US, "%.2f", prevRecv + rupees))
+                .apply()
+
+            val payloadJson = org.json.JSONObject().apply {
+                put("id", "ble-" + txIdHash)
+                put("amount", rupees)
+                put("sender", senderHandle.ifEmpty { "flowpay" })
+                put("receiver", recvHandle)
+            }.toString()
+
+            runOnUiThread {
+                webViewRef?.evaluateJavascript("window.onFlowPayBleCredit && window.onFlowPayBleCredit($payloadJson);", null)
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startBleReceiverScanner() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) {
+                return
+            }
+            val bm = getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager ?: return
+            val adapter = bm.adapter ?: return
+            if (!adapter.isEnabled) return
+            val scanner = adapter.bluetoothLeScanner ?: return
+            activeBleScanner = scanner
+            val filter = ScanFilter.Builder().setManufacturerData(BLE_MANUFACTURER_ID, ByteArray(0), ByteArray(0)).build()
+            val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
+            scanner.startScan(listOf(filter), settings, bleScanCallback)
+        } catch (_: Exception) {}
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun stopBleReceiverScanner() {
+        try {
+            activeBleScanner?.stopScan(bleScanCallback)
+        } catch (_: Exception) {}
+    }
+
+    override fun onResume() {
+        super.onResume()
+        startBleReceiverScanner()
+    }
+
+    override fun onPause() {
+        stopBleReceiverScanner()
+        super.onPause()
+    }
+
     private fun isNetworkAvailable(context: Context): Boolean {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
         val network = cm.activeNetwork ?: return false
@@ -173,8 +366,17 @@ class MainActivity : ComponentActivity() {
             WindowManager.LayoutParams.FLAG_SECURE
         )
 
-        val needed = listOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
-            .filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+        val needed = buildList {
+            add(Manifest.permission.CAMERA)
+            add(Manifest.permission.RECORD_AUDIO)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                add(Manifest.permission.BLUETOOTH_SCAN)
+                add(Manifest.permission.BLUETOOTH_CONNECT)
+                add(Manifest.permission.BLUETOOTH_ADVERTISE)
+            } else {
+                add(Manifest.permission.ACCESS_FINE_LOCATION)
+            }
+        }.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (needed.isNotEmpty()) {
             permissionLauncher.launch(needed.toTypedArray())
         }
@@ -401,7 +603,10 @@ class MainActivity : ComponentActivity() {
                                 """.trimIndent(),
                                 null
                             )
-                            offlinePrefs.edit().putString("pending_txs", "[]").apply()
+                            offlinePrefs.edit()
+                                .putString("pending_txs", "[]")
+                                .putString("offline_sent", "0.00")
+                                .apply()
                         }
                     }
                 }

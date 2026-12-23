@@ -65,9 +65,21 @@
   <div class="header">
     <div>
       <h1>FlowPay Offline</h1>
-      <div style="font-size:.78rem;opacity:.88;">Wallet Preview: ₹<span id="off-bal">5,000.00</span></div>
+      <div style="font-size:.82rem;opacity:.92;margin-top:2px;">Total Bank Balance: <strong>₹<span id="off-bal">0.00</span></strong></div>
+      <div id="off-user-upi" style="font-size:.72rem;opacity:.8;"></div>
     </div>
     <span class="pill">OFFLINE TAP-TO-PAY</span>
+  </div>
+
+  <div id="recv-banner" class="card" style="display:none;border:2px solid #16803D;background:#ECFDF5;">
+    <div class="status-head">
+      <div class="badge-icon">✓</div>
+      <div>
+        <div style="font-weight:800;color:#16803D;">Money Received Offline!</div>
+        <div id="recv-amt" style="font-size:1.2rem;font-weight:800;color:#123B70;">+ ₹0.00</div>
+        <div id="recv-from" style="font-size:.82rem;color:#334155;"></div>
+      </div>
+    </div>
   </div>
 
   <div class="card hero">
@@ -122,8 +134,40 @@
 </div>
 
 <script>
-  let balance = parseFloat(localStorage.getItem('fp_native_offline_bal') || '5000');
-  document.getElementById('off-bal').textContent = balance.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  let balance = 0;
+  function loadRealBalance() {
+    try {
+      if (window.FlowPayAndroid && window.FlowPayAndroid.getAccountSnapshot) {
+        const snap = JSON.parse(window.FlowPayAndroid.getAccountSnapshot() || '{}');
+        const base = parseFloat(snap.bank_balance || '5000');
+        const sent = parseFloat(snap.offline_sent || '0');
+        const recvd = parseFloat(snap.offline_received || '0');
+        balance = Math.max(0, base - sent + recvd);
+        if (snap.upi_id) {
+          document.getElementById('off-user-upi').textContent = snap.upi_id;
+        }
+      } else {
+        balance = parseFloat(localStorage.getItem('fp_native_offline_bal') || '5000');
+      }
+    } catch (_) {
+      balance = parseFloat(localStorage.getItem('fp_native_offline_bal') || '5000');
+    }
+    document.getElementById('off-bal').textContent = balance.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  loadRealBalance();
+
+  window.onFlowPayBleCredit = function (data) {
+    if (!data || !(data.amount > 0)) return;
+    loadRealBalance();
+    const rb = document.getElementById('recv-banner');
+    if (rb) {
+      document.getElementById('recv-amt').textContent = '+ ₹' + Number(data.amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      document.getElementById('recv-from').textContent = 'Credited instantly from @' + (data.sender || 'flowpay') + ' (Offline)';
+      rb.style.display = 'block';
+      rb.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    renderList();
+  };
 
   function setAmt(v) { document.getElementById('r-amt').value = v; }
 
@@ -181,7 +225,9 @@
     });
     const nowIso = new Date().toISOString();
     const tx = { id, recipient_name: name, recipient_upi: upi, amount: amt.toFixed(2), note: 'FlowPay Offline Tap', created_offline_at: nowIso };
-    if (window.FlowPayAndroid && window.FlowPayAndroid.saveOfflineTx) {
+    if (window.FlowPayAndroid && window.FlowPayAndroid.broadcastOfflinePayment) {
+      window.FlowPayAndroid.broadcastOfflinePayment(JSON.stringify(tx));
+    } else if (window.FlowPayAndroid && window.FlowPayAndroid.saveOfflineTx) {
       window.FlowPayAndroid.saveOfflineTx(JSON.stringify(tx));
     }
     let list = [];

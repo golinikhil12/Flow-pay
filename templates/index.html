@@ -17,6 +17,38 @@
         <button type="button" id="btn-seed-demo" class="balance-check"><i class="fa-solid fa-plus"></i><span>Add ₹5,000</span></button>
     </section>
 
+    <script>
+        (function () {
+            var acct = document.body.dataset.accountKey || 'local-user';
+            var balEl = document.getElementById('home-demo-balance');
+            if (!balEl) return;
+            var baseRaw = parseFloat((balEl.textContent || '0').replace(/[^0-9.]/g, '')) || 0;
+            if (navigator.onLine && window.FlowPayAndroid && window.FlowPayAndroid.syncAccountSnapshot) {
+                try {
+                    window.FlowPayAndroid.syncAccountSnapshot("{{ user.upi_id }}", "{{ user.name }}", String(baseRaw));
+                } catch (_) {}
+            }
+            window.refreshFlowPayOfflineBalances = function () {
+                var reserved = parseFloat(localStorage.getItem('flowpay:offline-reserved:' + acct) || '0') || 0;
+                var credited = parseFloat(localStorage.getItem('flowpay:offline-credited:' + acct) || '0') || 0;
+                if (window.FlowPayAndroid && window.FlowPayAndroid.getAccountSnapshot) {
+                    try {
+                        var snap = JSON.parse(window.FlowPayAndroid.getAccountSnapshot() || '{}');
+                        var nSent = parseFloat(snap.offline_sent || '0') || 0;
+                        var nRecv = parseFloat(snap.offline_received || '0') || 0;
+                        if (nSent > reserved) reserved = nSent;
+                        if (nRecv > credited) credited = nRecv;
+                    } catch (_) {}
+                }
+                if (reserved > 0 || credited > 0) {
+                    var adjusted = Math.max(0, baseRaw - reserved + credited);
+                    balEl.textContent = '₹' + adjusted.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                }
+            };
+            window.refreshFlowPayOfflineBalances();
+        })();
+    </script>
+
     <div id="incoming-demo-requests" class="card mb-3 hidden" role="region" aria-live="polite"></div>
 
     <div class="primary-pay-row">

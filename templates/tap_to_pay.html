@@ -201,18 +201,27 @@
         var raw = (balEl ? balEl.textContent : '5000').replace(/[^0-9.]/g, '');
         var base = parseFloat(raw || '5000');
         var reserved = parseFloat(localStorage.getItem('flowpay:offline-reserved:' + acctKey) || '0') || 0;
-        return Math.max(0, base - reserved);
+        var credited = parseFloat(localStorage.getItem('flowpay:offline-credited:' + acctKey) || '0') || 0;
+        return Math.max(0, base - reserved + credited);
     }
 
     function refreshOfflineBalanceDisplay() {
         if (!balEl) return;
+        if (navigator.onLine && window.FlowPayAndroid && window.FlowPayAndroid.syncAccountSnapshot) {
+            try {
+                var rawOnline = (balEl.textContent || '5000').replace(/[^0-9.]/g, '');
+                window.FlowPayAndroid.syncAccountSnapshot(senderUpi, senderName, rawOnline);
+            } catch (_) {}
+        }
         var reserved = parseFloat(localStorage.getItem('flowpay:offline-reserved:' + acctKey) || '0') || 0;
-        if (reserved > 0) {
+        var credited = parseFloat(localStorage.getItem('flowpay:offline-credited:' + acctKey) || '0') || 0;
+        if (reserved > 0 || credited > 0) {
             var current = getLocalDisplayBalance();
             balEl.textContent = '₹' + current.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         }
     }
     refreshOfflineBalanceDisplay();
+    window.refreshFlowPayOfflineBalances = refreshOfflineBalanceDisplay;
 
     function handleIncomingOfflineClaim(rawUriOrCode) {
         if (!rawUriOrCode) return false;
@@ -516,7 +525,10 @@
             } catch (_) {}
         }
 
-        // COMPLETE OFFLINE MODE: Reserve balance, queue for enforced auto-reconcile, record in offline history, and show live status + receiver claim code
+        // COMPLETE OFFLINE MODE: Reserve balance, broadcast over BLE, queue for enforced auto-reconcile, record in offline history, and show live status
+        if (window.FlowPayAndroid && window.FlowPayAndroid.broadcastOfflinePayment) {
+            try { window.FlowPayAndroid.broadcastOfflinePayment(JSON.stringify(payload)); } catch (_) {}
+        }
         try {
             var qKey = 'flowpay:offline-requests:' + acctKey;
             var q = JSON.parse(localStorage.getItem(qKey) || '[]');
