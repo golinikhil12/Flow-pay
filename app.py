@@ -1,11 +1,16 @@
 """FlowPay web application using Supabase Auth and Postgres."""
 
+import hashlib
+import hmac
 import os
 import re
+import secrets
+import smtplib
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from email.message import EmailMessage
 from urllib.parse import urlencode
 
 try:
@@ -268,6 +273,35 @@ def login():
     return render_template("login.html", error=error, success=success, signup_mode=signup_mode)
 
 
+def _otp_digest(email: str, otp: str, salt: str) -> str:
+    secret = (app.secret_key or "flowpay-otp").encode("utf-8")
+    msg = f"{email.lower()}:{otp}:{salt}".encode("utf-8")
+    return hmac.new(secret, msg, hashlib.sha256).hexdigest()
+
+
+def _send_flowpay_otp_email(recipient_email: str, otp_code: str) -> None:
+    smtp_user = os.environ.get("SMTP_USER", "").strip()
+    smtp_password = os.environ.get("SMTP_PASSWORD", "").strip()
+    smtp_host = os.environ.get("SMTP_HOST", "smtp.gmail.com").strip()
+    smtp_port = int(os.environ.get("SMTP_PORT", "587").strip() or "587")
+    if not smtp_user or not smtp_password:
+        raise RuntimeError("SMTP_NOT_CONFIGURED")
+
+    msg = EmailMessage()
+    msg["Subject"] = f"FlowPay OTP: {otp_code} (Valid for 5 minutes)"
+    msg["From"] = f"FlowPay OTP <{smtp_user}>"
+    msg["To"] = recipient_email
+    msg.set_content(
+        f"Your FlowPay OTP for password reset is: {otp_code}\n\n"
+        "This 4-digit code expires in 5 minutes. Never share your OTP with anyone.\n\n"
+        "— FlowPay Security Team"
+    )
+    with smtplib.SMTP(smtp_host, smtp_port, timeout=15) as server:
+        server.starttls()
+        server.login(smtp_user, smtp_password)
+        server.send_message(msg)
+
+
 @app.route("/api/auth/forgot-otp", methods=["POST"])
 def api_forgot_otp():
     data = request.get_json(silent=True) or {}
@@ -275,22 +309,30 @@ def api_forgot_otp():
     if not email or "@" not in email:
         return jsonify({"success": False, "message": "Enter a valid registered email address."}), 400
     try:
-        client = supabase_client()
-        client.auth.sign_in_with_otp({
+        otp_code = f"{secrets.randbelow(10000):04d}"
+        salt = secrets.token_hex(8)
+        _send_flowpay_otp_email(email, otp_code)
+        # Store only a short-lived HMAC hash in session (deleted immediately after verification/expiry)
+        session["fp_otp_token"] = {
             "email": email,
-            "options": {"should_create_user": False},
-        })
+            "salt": salt,
+            "digest": _otp_digest(email, otp_code, salt),
+            "expires_at": time.time() + 300,
+            "attempts": 0,
+        }
         return jsonify({
             "success": True,
-            "message": f"Verification OTP sent to {email}. Check your inbox (and spam folder).",
+            "message": f"4-digit FlowPay OTP sent to {email}. Check your inbox.",
         })
-    except Exception as exc:
-        msg = str(exc).lower()
-        if "signups not allowed" in msg or "user not found" in msg:
-            return jsonify({"success": False, "message": "No registered account found for this email."}), 404
-        if "rate limit" in msg:
-            return jsonify({"success": False, "message": "Too many OTP requests. Wait a minute and try again."}), 429
-        return jsonify({"success": False, "message": "Could not send verification OTP. Try again shortly."}), 400
+    except RuntimeError as exc:
+        if "SMTP_NOT_CONFIGURED" in str(exc):
+            return jsonify({
+                "success": False,
+                "message": "FlowPay OTP email sender is not configured yet. Add SMTP_USER and SMTP_PASSWORD in Vercel Environment Variables.",
+            }), 503
+        return jsonify({"success": False, "message": "Could not send FlowPay OTP email."}), 503
+    except Exception:
+        return jsonify({"success": False, "message": "Could not send FlowPay OTP email. Check SMTP settings."}), 503
 
 
 @app.route("/api/auth/reset-password-otp", methods=["POST"])
@@ -301,29 +343,59 @@ def api_reset_password_otp():
     new_password = str(data.get("new_password", ""))
     if not email or "@" not in email:
         return jsonify({"success": False, "message": "Enter your registered email."}), 400
-    if not otp or len(otp) < 6:
-        return jsonify({"success": False, "message": "Enter the verification OTP sent to your email."}), 400
+    if not re.fullmatch(r"\d{4}", otp):
+        return jsonify({"success": False, "message": "Enter the 4-digit FlowPay OTP sent to your email."}), 400
     if len(new_password) < 8:
         return jsonify({"success": False, "message": "New password must be at least 8 characters."}), 400
+
+    record = session.get("fp_otp_token")
+    if not isinstance(record, dict) or record.get("email") != email:
+        return jsonify({"success": False, "message": "No active OTP for this email. Request a new FlowPay OTP."}), 400
+
+    if time.time() > float(record.get("expires_at", 0)):
+        session.pop("fp_otp_token", None)
+        return jsonify({"success": False, "message": "OTP expired. Please request a new 4-digit FlowPay OTP."}), 400
+
+    attempts = int(record.get("attempts", 0)) + 1
+    expected = str(record.get("digest", ""))
+    actual = _otp_digest(email, otp, str(record.get("salt", "")))
+    if not hmac.compare_digest(expected, actual):
+        if attempts >= 5:
+            session.pop("fp_otp_token", None)
+            return jsonify({"success": False, "message": "Too many wrong attempts. Request a new FlowPay OTP."}), 400
+        record["attempts"] = attempts
+        session["fp_otp_token"] = record
+        return jsonify({"success": False, "message": "Incorrect 4-digit OTP. Please try again."}), 400
+
+    # Delete the temporary OTP immediately after successful verification
+    session.pop("fp_otp_token", None)
+
+    service_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    supabase_url = os.environ.get("SUPABASE_URL", "").strip()
+    if not service_key or not supabase_url:
+        return jsonify({
+            "success": False,
+            "message": "OTP verified, but SUPABASE_SERVICE_ROLE_KEY is missing in Vercel Environment Variables to update the password.",
+        }), 503
+
     try:
-        client = supabase_client()
-        res = client.auth.verify_otp({
-            "email": email,
-            "token": otp,
-            "type": "email",
-        })
-        if not res or not getattr(res, "session", None):
-            return jsonify({"success": False, "message": "Invalid or expired OTP code."}), 400
-        client.auth.update_user({"password": new_password})
+        from supabase import create_client
+        admin_client = create_client(supabase_url, service_key)
+        users_resp = admin_client.auth.admin.list_users()
+        users_list = getattr(users_resp, "users", users_resp) or []
+        target_user = next(
+            (u for u in users_list if str(getattr(u, "email", "")).strip().lower() == email),
+            None,
+        )
+        if not target_user:
+            return jsonify({"success": False, "message": "No registered FlowPay account found for this email."}), 404
+        admin_client.auth.admin.update_user_by_id(str(target_user.id), {"password": new_password})
         return jsonify({
             "success": True,
             "message": "Password updated successfully! You can now sign in with your new password.",
         })
-    except Exception as exc:
-        msg = str(exc).lower()
-        if "expired" in msg or "invalid" in msg or "otp" in msg or "token" in msg:
-            return jsonify({"success": False, "message": "Invalid or expired OTP. Request a new code and try again."}), 400
-        return jsonify({"success": False, "message": "Could not update password. Please try again."}), 400
+    except Exception:
+        return jsonify({"success": False, "message": "Could not update password in Supabase. Check SUPABASE_SERVICE_ROLE_KEY."}), 503
 
 
 @app.route("/auth/confirm", methods=["GET", "POST"])
