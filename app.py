@@ -90,7 +90,7 @@ def save_auth_session(auth_session):
 
 @app.before_request
 def load_authenticated_user():
-    if request.endpoint in {"login", "auth_confirm", "logout", "static", "service_worker"}:
+    if request.endpoint in {"login", "auth_confirm", "logout", "static", "service_worker", "api_forgot_otp", "api_reset_password_otp"}:
         return None
 
     token = session.get("access_token")
