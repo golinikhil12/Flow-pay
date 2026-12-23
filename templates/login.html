@@ -27,12 +27,46 @@
                 <label for="signin-email">Email or registered ID</label>
                 <input type="email" id="signin-email" name="email" autocomplete="email" placeholder="you@example.com" required class="form-control">
             </div>
-            <div class="form-group mb-4">
+            <div class="form-group mb-3">
                 <label for="signin-password">App Password</label>
-                <input type="password" id="signin-password" name="password" autocomplete="current-password" placeholder="Enter your password" required class="form-control">
+                <div style="position:relative;">
+                    <input type="password" id="signin-password" name="password" autocomplete="current-password" placeholder="Enter your password" required class="form-control" style="padding-right:44px;">
+                    <button type="button" class="pw-toggle" data-target="signin-password" aria-label="Show password" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;color:#64748B;cursor:pointer;padding:4px 6px;"><i class="fa-regular fa-eye"></i></button>
+                </div>
+            </div>
+            <div style="display:flex;justify-content:flex-end;margin:-4px 0 14px;">
+                <button type="button" id="open-forgot-btn" style="background:none;border:none;color:#123B70;font-weight:700;font-size:.85rem;cursor:pointer;padding:0;">Forgot password?</button>
             </div>
             <button type="submit" class="btn btn-primary btn-lg w-100"><i class="fa-solid fa-shield-halved"></i> Continue to FlowPay</button>
         </form>
+
+        <!-- FORGOT PASSWORD (EMAIL OTP) -->
+        <div class="login-form auth-form hidden" id="forgot-form">
+            <h3 style="margin:0 0 6px;color:#123B70;font-size:1.05rem;">Reset Password via Email OTP</h3>
+            <p class="text-secondary" style="font-size:.84rem;margin:0 0 12px;">Enter your registered email to receive a verification OTP.</p>
+            <div id="forgot-msg" class="reference-line hidden mb-3"></div>
+            <div class="form-group mb-3">
+                <label for="forgot-email">Registered Email</label>
+                <input type="email" id="forgot-email" placeholder="you@example.com" class="form-control">
+            </div>
+            <button type="button" id="send-otp-btn" class="btn btn-primary w-100 mb-3"><i class="fa-solid fa-paper-plane"></i> Send Verification OTP</button>
+
+            <div id="forgot-step-2" class="hidden">
+                <div class="form-group mb-3">
+                    <label for="forgot-otp">Email Verification OTP</label>
+                    <input type="text" id="forgot-otp" inputmode="numeric" maxlength="10" placeholder="Enter 6-digit OTP" class="form-control">
+                </div>
+                <div class="form-group mb-3">
+                    <label for="forgot-new-password">New Password (8+ characters)</label>
+                    <div style="position:relative;">
+                        <input type="password" id="forgot-new-password" minlength="8" placeholder="Enter new password" class="form-control" style="padding-right:44px;">
+                        <button type="button" class="pw-toggle" data-target="forgot-new-password" aria-label="Show password" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;color:#64748B;cursor:pointer;padding:4px 6px;"><i class="fa-regular fa-eye"></i></button>
+                    </div>
+                </div>
+                <button type="button" id="verify-reset-btn" class="btn btn-primary btn-lg w-100"><i class="fa-solid fa-key"></i> Verify OTP &amp; Reset Password</button>
+            </div>
+            <button type="button" id="back-signin-btn" class="btn btn-light-outline w-100 mt-3">Back to Sign in</button>
+        </div>
 
         <form action="{{ url_for('login') }}" method="POST" class="login-form auth-form{% if not signup_mode %} hidden{% endif %}" id="signup-form">
             <input type="hidden" name="action" value="signup">
@@ -56,7 +90,10 @@
             </div>
             <div class="form-group mb-4">
                 <label for="signup-password">Create Password (8+ characters)</label>
-                <input type="password" id="signup-password" name="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" required class="form-control">
+                <div style="position:relative;">
+                    <input type="password" id="signup-password" name="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" required class="form-control" style="padding-right:44px;">
+                    <button type="button" class="pw-toggle" data-target="signup-password" aria-label="Show password" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;color:#64748B;cursor:pointer;padding:4px 6px;"><i class="fa-regular fa-eye"></i></button>
+                </div>
             </div>
             <p class="form-note"><i class="fa-solid fa-lock"></i> FlowPay never asks for or stores your bank UPI PIN.</p>
             <button type="submit" class="btn btn-primary btn-lg w-100"><i class="fa-solid fa-user-plus"></i> Create UPI Account</button>
@@ -75,6 +112,8 @@
 
         function setMode(isSignup) {
             if (!signinForm || !signupForm) return;
+            var forgotForm = document.getElementById('forgot-form');
+            if (forgotForm) forgotForm.classList.add('hidden');
             signinForm.classList.toggle('hidden', isSignup);
             signupForm.classList.toggle('hidden', !isSignup);
             if (tabSignin) {
@@ -90,6 +129,98 @@
                 switchBtn.setAttribute('aria-controls', isSignup ? 'signup-form' : 'signin-form');
             }
             if (card) card.classList.toggle('is-signup', isSignup);
+        }
+
+        document.querySelectorAll('.pw-toggle').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var input = document.getElementById(btn.dataset.target);
+                if (!input) return;
+                var show = input.type === 'password';
+                input.type = show ? 'text' : 'password';
+                btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+                btn.innerHTML = show ? '<i class="fa-regular fa-eye-slash"></i>' : '<i class="fa-regular fa-eye"></i>';
+            });
+        });
+
+        var forgotForm = document.getElementById('forgot-form');
+        var openForgotBtn = document.getElementById('open-forgot-btn');
+        var backSigninBtn = document.getElementById('back-signin-btn');
+        var sendOtpBtn = document.getElementById('send-otp-btn');
+        var verifyResetBtn = document.getElementById('verify-reset-btn');
+        var forgotMsg = document.getElementById('forgot-msg');
+
+        function showForgotMsg(text, isErr) {
+            if (!forgotMsg) return;
+            forgotMsg.classList.remove('hidden');
+            forgotMsg.style.color = isErr ? '#DC2626' : '#16803D';
+            forgotMsg.textContent = text;
+        }
+
+        if (openForgotBtn && forgotForm) {
+            openForgotBtn.addEventListener('click', function () {
+                signinForm.classList.add('hidden');
+                signupForm.classList.add('hidden');
+                forgotForm.classList.remove('hidden');
+                var typedEmail = document.getElementById('signin-email')?.value.trim();
+                if (typedEmail && document.getElementById('forgot-email')) {
+                    document.getElementById('forgot-email').value = typedEmail;
+                }
+            });
+        }
+        if (backSigninBtn && forgotForm) {
+            backSigninBtn.addEventListener('click', function () { setMode(false); });
+        }
+        if (sendOtpBtn) {
+            sendOtpBtn.addEventListener('click', async function () {
+                var email = document.getElementById('forgot-email').value.trim();
+                if (!email) { showForgotMsg('Enter your registered email address.', true); return; }
+                sendOtpBtn.disabled = true;
+                showForgotMsg('Sending verification OTP…', false);
+                try {
+                    var res = await fetch('/api/auth/forgot-otp', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ email: email })
+                    });
+                    var d = await res.json();
+                    showForgotMsg(d.message || (d.success ? 'OTP sent!' : 'Could not send OTP.'), !d.success);
+                    if (d.success) {
+                        document.getElementById('forgot-step-2').classList.remove('hidden');
+                    }
+                } catch (_) {
+                    showForgotMsg('Network error sending OTP. Check internet connection.', true);
+                } finally {
+                    sendOtpBtn.disabled = false;
+                }
+            });
+        }
+        if (verifyResetBtn) {
+            verifyResetBtn.addEventListener('click', async function () {
+                var email = document.getElementById('forgot-email').value.trim();
+                var otp = document.getElementById('forgot-otp').value.trim();
+                var newPassword = document.getElementById('forgot-new-password').value;
+                verifyResetBtn.disabled = true;
+                showForgotMsg('Verifying OTP and updating password…', false);
+                try {
+                    var res = await fetch('/api/auth/reset-password-otp', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ email: email, otp: otp, new_password: newPassword })
+                    });
+                    var d = await res.json();
+                    showForgotMsg(d.message || '', !d.success);
+                    if (d.success) {
+                        setTimeout(function () {
+                            setMode(false);
+                            if (document.getElementById('signin-email')) document.getElementById('signin-email').value = email;
+                        }, 1500);
+                    }
+                } catch (_) {
+                    showForgotMsg('Network error verifying OTP.', true);
+                } finally {
+                    verifyResetBtn.disabled = false;
+                }
+            });
         }
 
         if (tabSignin) tabSignin.addEventListener('click', function () { setMode(false); });

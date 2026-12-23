@@ -268,6 +268,64 @@ def login():
     return render_template("login.html", error=error, success=success, signup_mode=signup_mode)
 
 
+@app.route("/api/auth/forgot-otp", methods=["POST"])
+def api_forgot_otp():
+    data = request.get_json(silent=True) or {}
+    email = str(data.get("email", "")).strip().lower()
+    if not email or "@" not in email:
+        return jsonify({"success": False, "message": "Enter a valid registered email address."}), 400
+    try:
+        client = supabase_client()
+        client.auth.sign_in_with_otp({
+            "email": email,
+            "options": {"should_create_user": False},
+        })
+        return jsonify({
+            "success": True,
+            "message": f"Verification OTP sent to {email}. Check your inbox (and spam folder).",
+        })
+    except Exception as exc:
+        msg = str(exc).lower()
+        if "signups not allowed" in msg or "user not found" in msg:
+            return jsonify({"success": False, "message": "No registered account found for this email."}), 404
+        if "rate limit" in msg:
+            return jsonify({"success": False, "message": "Too many OTP requests. Wait a minute and try again."}), 429
+        return jsonify({"success": False, "message": "Could not send verification OTP. Try again shortly."}), 400
+
+
+@app.route("/api/auth/reset-password-otp", methods=["POST"])
+def api_reset_password_otp():
+    data = request.get_json(silent=True) or {}
+    email = str(data.get("email", "")).strip().lower()
+    otp = str(data.get("otp", "")).strip()
+    new_password = str(data.get("new_password", ""))
+    if not email or "@" not in email:
+        return jsonify({"success": False, "message": "Enter your registered email."}), 400
+    if not otp or len(otp) < 6:
+        return jsonify({"success": False, "message": "Enter the verification OTP sent to your email."}), 400
+    if len(new_password) < 8:
+        return jsonify({"success": False, "message": "New password must be at least 8 characters."}), 400
+    try:
+        client = supabase_client()
+        res = client.auth.verify_otp({
+            "email": email,
+            "token": otp,
+            "type": "email",
+        })
+        if not res or not getattr(res, "session", None):
+            return jsonify({"success": False, "message": "Invalid or expired OTP code."}), 400
+        client.auth.update_user({"password": new_password})
+        return jsonify({
+            "success": True,
+            "message": "Password updated successfully! You can now sign in with your new password.",
+        })
+    except Exception as exc:
+        msg = str(exc).lower()
+        if "expired" in msg or "invalid" in msg or "otp" in msg or "token" in msg:
+            return jsonify({"success": False, "message": "Invalid or expired OTP. Request a new code and try again."}), 400
+        return jsonify({"success": False, "message": "Could not update password. Please try again."}), 400
+
+
 @app.route("/auth/confirm", methods=["GET", "POST"])
 def auth_confirm():
     token_hash = request.form.get("token_hash", "") if request.method == "POST" else request.args.get("token_hash", "")
