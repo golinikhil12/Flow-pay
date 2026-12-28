@@ -15,6 +15,10 @@
         <p id="rec-summary" class="text-secondary mt-2">{{ records|length }} server record(s) awaiting reconciliation or confirmation.</p>
         <p class="text-secondary mt-1" style="font-size:.82rem;">FlowPay automatically syncs offline transactions when internet returns and blocks new payments if reconciliation is skipped.</p>
         <div id="rec-local-status" class="text-secondary mt-1" style="font-size:.82rem;"></div>
+        <div id="rec-confirm-card" class="hidden mt-3" style="padding:14px;border-radius:14px;background:#ECFDF5;border:1.5px solid #16803D;color:#14532D;">
+            <strong id="rec-confirm-title"><i class="fa-solid fa-circle-check"></i> Reconciled &amp; Debited</strong>
+            <p id="rec-confirm-msg" style="margin:4px 0 0;font-size:.88rem;line-height:1.45;"></p>
+        </div>
         <button type="button" id="rec-run-btn" class="btn btn-primary btn-lg w-100 mt-3"><i class="fa-solid fa-arrows-rotate"></i> Sync &amp; Reconcile Now</button>
     </section>
 
@@ -87,6 +91,9 @@
         var q = getLocalQueue();
         var remaining = [];
         var syncedLocal = 0;
+        var debitedTotal = 0;
+        var lastBalance = null;
+        var syncedRecipients = [];
         for (var i = 0; i < q.length; i++) {
             try {
                 var r = await fetch('/api/offline/tap-send', {
@@ -97,6 +104,9 @@
                 var d = await r.json();
                 if (d.success || r.status === 409) {
                     syncedLocal++;
+                    debitedTotal += Number(q[i].amount || 0);
+                    if (d.balance !== undefined && d.balance !== null) lastBalance = Number(d.balance);
+                    syncedRecipients.push(q[i].recipient_name || q[i].recipient_upi);
                 } else {
                     remaining.push(q[i]);
                 }
@@ -104,17 +114,27 @@
                 remaining.push(q[i]);
             }
         }
-        try { localStorage.setItem(qKey, JSON.stringify(remaining)); } catch (_) {}
+        try {
+            localStorage.setItem(qKey, JSON.stringify(remaining));
+            if (remaining.length === 0) {
+                localStorage.removeItem('flowpay:offline-reserved:' + acct);
+                localStorage.removeItem('flowpay:reconcile-deadline:' + acct);
+            }
+        } catch (_) {}
         renderLocalQueue();
-    if (navigator.onLine && getLocalQueue().length > 0) {
-        setTimeout(function () { document.getElementById('rec-run-btn').click(); }, 250);
-    }
 
         // 2. Run server-side reconciliation
         try {
             var res = await fetch('/api/offline/reconcile', { method: 'POST' });
             var data = await res.json();
             out.textContent = (syncedLocal ? ('Synced ' + syncedLocal + ' queued payment(s). ') : '') + (data.message || 'Reconciliation complete.');
+            var confirmCard = document.getElementById('rec-confirm-card');
+            var confirmMsg = document.getElementById('rec-confirm-msg');
+            if (confirmCard && confirmMsg && syncedLocal > 0) {
+                var balText = (lastBalance !== null) ? (' Remaining Balance: ₹' + lastBalance.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '.') : '';
+                confirmMsg.textContent = '₹' + debitedTotal.toFixed(2) + ' has been debited from your account and credited to ' + syncedRecipients.join(', ') + '. Receiver has been notified and your 30-minute caution timer is cleared.' + balText;
+                confirmCard.classList.remove('hidden');
+            }
             if (Array.isArray(data.records)) {
                 var sList = document.getElementById('rec-server-list');
                 sList.innerHTML = data.records.length

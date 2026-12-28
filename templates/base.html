@@ -217,11 +217,12 @@
                         }
                         if (prevId !== d.latest.id) {
                             localStorage.setItem(lastKey, d.latest.id);
+                            try { localStorage.removeItem('flowpay:offline-credited:' + acct); } catch (_) {}
                             window.showFlowPayReceivedOverlay({
                                 amount: d.latest.amount,
                                 senderUpi: d.latest.recipient_upi,
                                 senderName: d.latest.recipient_name,
-                                statusLabel: 'Amount Received',
+                                statusLabel: 'Confirmed & Settled',
                                 isSettled: true
                             });
                             // Refresh displayed wallet balance if visible
