@@ -118,9 +118,9 @@
             <div><strong>Reference ID:</strong> <code id="off-tx-ref"></code></div>
             <div><strong>Time:</strong> <span id="off-tx-time"></span></div>
         </div>
-        <div style="margin-top:12px;padding:12px;border-radius:14px;background:#ECFDF5;border:1px solid #A7F3D0;text-align:center;">
-            <strong style="font-size:.92rem;color:#16803D;"><i class="fa-solid fa-circle-check"></i> Show This Screen to Receiver</strong>
-            <p class="text-secondary mt-1" style="font-size:.82rem;margin:4px 0 0;">Payment is saved securely. Hold phones together for NFC or it will sync automatically when internet returns.</p>
+        <div style="margin-top:12px;padding:12px;border-radius:14px;background:#FEF3C7;border:1px solid #F59E0B;text-align:left;">
+            <strong style="font-size:.9rem;color:#92400E;"><i class="fa-solid fa-triangle-exclamation"></i> Caution: 30-Minute Reconciliation Timer Active</strong>
+            <p class="mt-1" style="font-size:.82rem;margin:4px 0 0;color:#78350F;">Reconnect to the internet within <strong id="tap-caution-countdown">30:00</strong> to confirm &amp; reconcile this payment, or extra charges may apply.</p>
         </div>
         <div style="display:flex;gap:8px;margin-top:14px;">
             <a href="{{ url_for('history') }}" class="btn btn-light-outline" style="flex:1;text-align:center;">View History</a>
@@ -409,14 +409,14 @@
         var isSuccess = !!opts.success;
         var iconBox = statusCard.querySelector('span');
         var badge = document.getElementById('off-tx-badge');
-        statusCard.style.borderColor = isSuccess ? '#16803D' : '#DC2626';
+        statusCard.style.borderColor = isSuccess ? '#D97706' : '#DC2626';
         if (iconBox) {
-            iconBox.style.background = isSuccess ? '#16803D' : '#DC2626';
-            iconBox.innerHTML = isSuccess ? '<i class="fa-solid fa-check"></i>' : '<i class="fa-solid fa-xmark"></i>';
+            iconBox.style.background = isSuccess ? '#D97706' : '#DC2626';
+            iconBox.innerHTML = isSuccess ? '<i class="fa-solid fa-hourglass-half"></i>' : '<i class="fa-solid fa-xmark"></i>';
         }
         if (badge) {
-            badge.className = 'status-tag ' + (isSuccess ? 'tag-settled' : 'tag-failed');
-            badge.textContent = isSuccess ? 'Paid Offline · Saved' : 'Payment Failed';
+            badge.className = 'status-tag ' + (isSuccess ? 'tag-pending' : 'tag-failed');
+            badge.textContent = isSuccess ? 'Waiting for Confirmation' : 'Payment Failed';
         }
         document.getElementById('off-tx-amt').textContent = '₹' + Number(opts.amount || 0).toFixed(2);
         document.getElementById('off-tx-to').textContent = (opts.recipientName || '') + (opts.recipientUpi ? (' (' + opts.recipientUpi + ')') : '');
@@ -425,6 +425,17 @@
         document.getElementById('off-tx-time').textContent = new Date(opts.timeIso || Date.now()).toLocaleString();
         statusCard.classList.remove('hidden');
         statusCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        if (isSuccess && !window._tapTimerInterval) {
+            window._tapTimerInterval = setInterval(function () {
+                var cd = document.getElementById('tap-caution-countdown');
+                if (!cd) return;
+                var dl = parseInt(localStorage.getItem('flowpay:reconcile-deadline:' + acctKey) || '0', 10) || (Date.now() + 1800000);
+                var rem = Math.max(0, dl - Date.now());
+                var m = Math.floor(rem / 60000);
+                var s = Math.floor((rem % 60000) / 1000);
+                cd.textContent = String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+            }, 1000);
+        }
     }
 
     async function executeTapTransfer() {
@@ -541,6 +552,9 @@
                 var after = Math.max(0, getLocalDisplayBalance());
                 balEl.textContent = '₹' + after.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             }
+            if (window.FlowPayAutoReconcile && window.FlowPayAutoReconcile.startReconcileTimer) {
+                window.FlowPayAutoReconcile.startReconcileTimer();
+            }
             if (window.FlowPayAutoReconcile && window.FlowPayAutoReconcile.recordOfflineHistory) {
                 window.FlowPayAutoReconcile.recordOfflineHistory({
                     id: reqId,
@@ -563,7 +577,7 @@
             amount: amtNum,
             recipientName: payload.recipient_name,
             recipientUpi: payload.recipient_upi,
-            statusMessage: 'Success (Recorded Offline) · Auto-Reconcile will sync when online.',
+            statusMessage: 'Waiting for Confirmation · Back to internet within 30 mins or extra charges may apply.',
             refId: reqId,
             timeIso: nowIso,
             claimCode: claimCode

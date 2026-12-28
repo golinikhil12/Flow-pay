@@ -1,4 +1,4 @@
-const FLOWPAY_CACHE = 'flowpay-static-shell-v24';
+const FLOWPAY_CACHE = 'flowpay-static-shell-v25';
 const FLOWPAY_ASSETS = [
     '/static/css/style.css',
     '/static/js/app.js',

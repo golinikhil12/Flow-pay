@@ -31,9 +31,10 @@
                 <span class="fp-recv-ring"></span>
                 <i class="fa-solid fa-check"></i>
             </div>
-            <p class="eyebrow" style="margin:8px 0 2px;">FLOWPAY INSTANT CREDIT</p>
+            <p class="eyebrow" style="margin:8px 0 2px;">FLOWPAY PENDING CREDIT</p>
             <strong id="fp-recv-amount" class="fp-recv-amt">+ ₹0.00</strong>
-            <p id="fp-recv-from" class="fp-recv-from">Amount received from @user</p>
+            <p id="fp-recv-from" class="fp-recv-from">Received · Pending Confirmation</p>
+            <p id="fp-recv-trust" style="font-size:.82rem;color:#475569;margin:8px 0 0;line-height:1.45;">Your money is safe with FlowPay and won't go anywhere. The amount has been debited from the sender's account and will settle automatically on reconciliation.</p>
             <button type="button" id="fp-recv-close" class="btn btn-primary w-100 mt-3">Done</button>
         </div>
     </div>
@@ -126,7 +127,7 @@
     <div class="payment-loading hidden" id="payment-loading" role="status" aria-live="polite" aria-label="Processing payment">
         <span class="payment-spinner" aria-hidden="true"></span><strong>Processing payment...</strong><span>Please wait</span>
     </div>
-    <script src="{{ url_for('static', filename='js/app.js') }}?v=24" defer></script>
+    <script src="{{ url_for('static', filename='js/app.js') }}?v=25" defer></script>
     <script>
         (function () {
             var loader = document.getElementById('page-transition-loader');
@@ -159,8 +160,17 @@
                 window.showFlowPayReceivedOverlay = function (opts) {
                     if (!recvOverlay || !opts) return;
                     var handle = (opts.senderUpi || opts.senderName || 'user').split('@')[0];
+                    var senderDisplay = opts.senderName || handle;
                     document.getElementById('fp-recv-amount').textContent = '+ ₹' + Number(opts.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                    document.getElementById('fp-recv-from').textContent = (opts.statusLabel ? (opts.statusLabel + ' · ') : '') + 'Amount received from @' + handle + ' (' + (opts.senderName || handle) + ')';
+                    document.getElementById('fp-recv-from').textContent = (opts.statusLabel || 'Received · Pending Confirmation') + ' from @' + handle;
+                    var trustEl = document.getElementById('fp-recv-trust');
+                    if (trustEl) {
+                        if (opts.isSettled) {
+                            trustEl.textContent = 'Confirmed & settled into your FlowPay wallet from @' + handle + ' (' + senderDisplay + ').';
+                        } else {
+                            trustEl.textContent = 'Received but pending confirmation. Trust FlowPay — your money won\'t go anywhere. ₹' + Number(opts.amount || 0).toFixed(2) + ' has been debited from @' + handle + ' (' + senderDisplay + ').';
+                        }
+                    }
                     recvOverlay.classList.remove('hidden');
                 };
                 var acct = document.body.dataset.accountKey || 'user';
@@ -188,7 +198,8 @@
                         amount: amt,
                         senderUpi: (data.sender || 'user') + '@flowpay',
                         senderName: data.sender || 'FlowPay User',
-                        statusLabel: 'Instant Offline Credit'
+                        statusLabel: 'Received · Pending Confirmation',
+                        isSettled: false
                     });
                     if (window.refreshFlowPayOfflineBalances) window.refreshFlowPayOfflineBalances();
                 };
@@ -209,7 +220,9 @@
                             window.showFlowPayReceivedOverlay({
                                 amount: d.latest.amount,
                                 senderUpi: d.latest.recipient_upi,
-                                senderName: d.latest.recipient_name
+                                senderName: d.latest.recipient_name,
+                                statusLabel: 'Amount Received',
+                                isSettled: true
                             });
                             // Refresh displayed wallet balance if visible
                             fetch('/api/offline/wallet').then(function (w) { return w.json(); }).then(function (wd) {

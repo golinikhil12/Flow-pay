@@ -71,13 +71,20 @@
     <span class="pill">OFFLINE TAP-TO-PAY</span>
   </div>
 
-  <div id="recv-banner" class="card" style="display:none;border:2px solid #16803D;background:#ECFDF5;">
+  <div id="caution-banner" class="card" style="display:none;background:#FEF3C7;border:1.5px solid #D97706;color:#78350F;">
+    <strong style="color:#92400E;">⚠ Caution: Payment Waiting for Confirmation</strong>
+    <div style="font-size:.82rem;margin-top:4px;line-height:1.45;">
+      Reconnect to the internet within <strong id="off-caution-timer" style="color:#B45309;">30:00</strong> to reconcile, or extra charges may apply.
+    </div>
+  </div>
+
+  <div id="recv-banner" class="card" style="display:none;border:2px solid #D97706;background:#FFFBEB;">
     <div class="status-head">
-      <div class="badge-icon">✓</div>
+      <div class="badge-icon" style="background:#D97706;">⏳</div>
       <div>
-        <div style="font-weight:800;color:#16803D;">Money Received Offline!</div>
+        <div style="font-weight:800;color:#B45309;">Received · Pending Confirmation</div>
         <div id="recv-amt" style="font-size:1.2rem;font-weight:800;color:#123B70;">+ ₹0.00</div>
-        <div id="recv-from" style="font-size:.82rem;color:#334155;"></div>
+        <div id="recv-from" style="font-size:.82rem;color:#334155;line-height:1.4;"></div>
       </div>
     </div>
   </div>
@@ -121,9 +128,9 @@
       <div><strong>Status:</strong> <span id="st-msg"></span></div>
       <div><strong>Ref ID:</strong> <code id="st-ref"></code></div>
     </div>
-    <div id="claim-wrap" style="margin-top:10px;padding:12px;border-radius:12px;background:#ECFDF5;border:1px solid #A7F3D0;text-align:center;">
-      <strong style="font-size:.88rem;color:#16803D;">✓ Show This Screen to Receiver</strong>
-      <div style="font-size:.78rem;color:#475569;margin-top:4px;">Saved securely. Will sync automatically when internet returns.</div>
+    <div id="claim-wrap" style="margin-top:10px;padding:12px;border-radius:12px;background:#FEF3C7;border:1px solid #F59E0B;text-align:left;">
+      <strong style="font-size:.88rem;color:#92400E;">⚠ Waiting for Confirmation · 30:00 Timer Started</strong>
+      <div style="font-size:.78rem;color:#78350F;margin-top:4px;">Back to internet within 30 minutes to avoid extra charges. FlowPay will auto-reconcile automatically.</div>
     </div>
   </div>
 
@@ -156,13 +163,37 @@
   }
   loadRealBalance();
 
+  function updateCautionTimer() {
+    const cb = document.getElementById('caution-banner');
+    const ct = document.getElementById('off-caution-timer');
+    if (!cb || !ct) return;
+    let dl = parseInt(localStorage.getItem('fp_native_reconcile_deadline') || '0', 10) || 0;
+    if (!dl) {
+      try {
+        if (window.FlowPayAndroid && window.FlowPayAndroid.getAccountSnapshot) {
+          const snap = JSON.parse(window.FlowPayAndroid.getAccountSnapshot() || '{}');
+          if (snap.reconcile_deadline_ms) dl = parseInt(snap.reconcile_deadline_ms, 10) || 0;
+        }
+      } catch (_) {}
+    }
+    if (!dl) { cb.style.display = 'none'; return; }
+    cb.style.display = 'block';
+    const rem = Math.max(0, dl - Date.now());
+    const m = Math.floor(rem / 60000);
+    const s = Math.floor((rem % 60000) / 1000);
+    ct.textContent = rem > 0 ? (String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0')) : '00:00 (Overdue)';
+  }
+  updateCautionTimer();
+  setInterval(updateCautionTimer, 1000);
+
   window.onFlowPayBleCredit = function (data) {
     if (!data || !(data.amount > 0)) return;
     loadRealBalance();
     const rb = document.getElementById('recv-banner');
     if (rb) {
+      const senderHandle = data.sender || 'flowpay';
       document.getElementById('recv-amt').textContent = '+ ₹' + Number(data.amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      document.getElementById('recv-from').textContent = 'Credited instantly from @' + (data.sender || 'flowpay') + ' (Offline)';
+      document.getElementById('recv-from').textContent = 'Received but pending confirmation. Trust FlowPay — your money won\'t go anywhere. Debited from @' + senderHandle + '.';
       rb.style.display = 'block';
       rb.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
@@ -191,9 +222,11 @@
   function showStatus(ok, amt, to, msg, ref) {
     const card = document.getElementById('status-card');
     card.classList.toggle('fail', !ok);
-    document.getElementById('st-icon').textContent = ok ? '✓' : '✕';
-    document.getElementById('st-title').textContent = ok ? 'Paid Offline · Saved' : 'Payment Failed';
-    document.getElementById('st-title').style.color = ok ? '#16803D' : '#DC2626';
+    card.style.borderColor = ok ? '#D97706' : '#DC2626';
+    document.getElementById('st-icon').textContent = ok ? '⏳' : '✕';
+    document.getElementById('st-icon').style.background = ok ? '#D97706' : '#DC2626';
+    document.getElementById('st-title').textContent = ok ? 'Waiting for Confirmation' : 'Payment Failed';
+    document.getElementById('st-title').style.color = ok ? '#B45309' : '#DC2626';
     document.getElementById('st-amt').textContent = '₹' + Number(amt || 0).toFixed(2);
     document.getElementById('st-to').textContent = to || '-';
     document.getElementById('st-msg').textContent = msg;
@@ -238,7 +271,11 @@
     localStorage.setItem('fp_native_offline_bal', balance.toFixed(2));
     document.getElementById('off-bal').textContent = balance.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     document.getElementById('r-pin').value = '';
-    showStatus(true, amt, name + ' (' + upi + ')', 'Success · Will auto-sync when online.', id);
+    if (!localStorage.getItem('fp_native_reconcile_deadline')) {
+      localStorage.setItem('fp_native_reconcile_deadline', String(Date.now() + 30 * 60 * 1000));
+    }
+    updateCautionTimer();
+    showStatus(true, amt, name + ' (' + upi + ')', 'Waiting for Confirmation · Back to internet within 30 mins or extra charges may apply.', id);
     renderList();
   }
 

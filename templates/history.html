@@ -197,7 +197,7 @@
             if (!t || !t.id || existingIds.has(t.id)) return;
             var isRecv = t.mode === 'TAP_RECEIVED';
             var bucket = (t.status === 'provider_confirmed' || t.status === 'settled') ? 'success' : (t.status === 'failed' ? 'failed' : 'processed');
-            var statusText = t.status === 'provider_confirmed' ? 'Provider-Confirmed Successful' : (t.status === 'pending_settlement' ? 'Pending Settlement (Offline)' : 'Offline Transaction Recorded');
+            var statusText = t.status === 'provider_confirmed' ? 'Provider-Confirmed Successful' : (t.status === 'pending_settlement' ? 'Received · Pending Confirmation' : 'Waiting for Confirmation');
             var art = document.createElement('article');
             art.className = 'transaction-item filterable-transaction history-transaction';
             art.dataset.search = (t.recipient_name || '') + ' ' + (t.recipient_upi || '') + ' ' + t.id + ' ' + (t.note || '');

@@ -150,9 +150,12 @@ class MainActivity : ComponentActivity() {
                 }
                 val prevSent = prefs.getString("offline_sent", "0")?.toDoubleOrNull() ?: 0.0
                 val amt = obj.optString("amount", "0").toDoubleOrNull() ?: 0.0
+                val existingDl = prefs.getLong("reconcile_deadline_ms", 0L)
+                val newDl = if (existingDl > 0L) existingDl else (System.currentTimeMillis() + 30L * 60L * 1000L)
                 prefs.edit()
                     .putString("pending_txs", next.toString())
                     .putString("offline_sent", String.format(java.util.Locale.US, "%.2f", prevSent + amt))
+                    .putLong("reconcile_deadline_ms", newDl)
                     .apply()
             } catch (_: Exception) {}
         }
@@ -178,6 +181,7 @@ class MainActivity : ComponentActivity() {
             obj.put("bank_balance", prefs.getString("bank_balance", "5000.00") ?: "5000.00")
             obj.put("offline_sent", prefs.getString("offline_sent", "0.00") ?: "0.00")
             obj.put("offline_received", prefs.getString("offline_received", "0.00") ?: "0.00")
+            obj.put("reconcile_deadline_ms", prefs.getLong("reconcile_deadline_ms", 0L))
             return obj.toString()
         }
 
@@ -255,7 +259,7 @@ class MainActivity : ComponentActivity() {
 
             val settings = AdvertiseSettings.Builder()
                 .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
-                .setTxPowerLevel(AdvertiseSettings.TX_POWER_HIGH)
+                .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH)
                 .setConnectable(false)
                 .setTimeout(12000)
                 .build()
@@ -606,6 +610,7 @@ class MainActivity : ComponentActivity() {
                             offlinePrefs.edit()
                                 .putString("pending_txs", "[]")
                                 .putString("offline_sent", "0.00")
+                                .remove("reconcile_deadline_ms")
                                 .apply()
                         }
                     }

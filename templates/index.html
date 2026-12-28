@@ -49,6 +49,18 @@
         })();
     </script>
 
+    <div id="home-caution-timer-banner" class="card mb-3 hidden" role="alert" aria-live="polite" style="background:#FEF3C7;border:1.5px solid #D97706;color:#78350F;">
+        <div style="display:flex;align-items:flex-start;gap:10px;">
+            <i class="fa-solid fa-triangle-exclamation" style="color:#B45309;font-size:1.25rem;margin-top:2px;"></i>
+            <div style="flex:1;">
+                <strong style="display:block;color:#92400E;">Caution: Payment Waiting for Confirmation</strong>
+                <p style="margin:4px 0 0;font-size:.86rem;line-height:1.45;">
+                    Reconnect to the internet within <strong id="home-caution-countdown" style="font-size:.95rem;color:#B45309;">30:00</strong> to reconcile your offline transfer, or extra charges may apply.
+                </p>
+            </div>
+        </div>
+    </div>
+
     <div id="incoming-demo-requests" class="card mb-3 hidden" role="region" aria-live="polite"></div>
 
     <div class="primary-pay-row">

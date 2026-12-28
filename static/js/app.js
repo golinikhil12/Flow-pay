@@ -184,6 +184,44 @@ function getOfflineHistory() {
     }
 }
 
+function getOfflineDeadlineKey() {
+    return 'flowpay:reconcile-deadline:' + getOfflineAccountKey();
+}
+function startOfflineReconcileTimer() {
+    try {
+        const key = getOfflineDeadlineKey();
+        if (!localStorage.getItem(key)) {
+            localStorage.setItem(key, String(Date.now() + 30 * 60 * 1000));
+        }
+    } catch (_) {}
+}
+function clearOfflineReconcileTimer() {
+    try { localStorage.removeItem(getOfflineDeadlineKey()); } catch (_) {}
+}
+function updateHomeCautionBanner() {
+    const banner = document.getElementById('home-caution-timer-banner');
+    const cdEl = document.getElementById('home-caution-countdown');
+    if (!banner || !cdEl) return;
+    const pending = getPendingOfflineQueue();
+    let deadline = 0;
+    try { deadline = parseInt(localStorage.getItem(getOfflineDeadlineKey()) || '0', 10) || 0; } catch (_) {}
+    if (!pending.length && !deadline) {
+        banner.classList.add('hidden');
+        return;
+    }
+    if (!deadline && pending.length > 0) {
+        deadline = Date.now() + 30 * 60 * 1000;
+        try { localStorage.setItem(getOfflineDeadlineKey(), String(deadline)); } catch (_) {}
+    }
+    banner.classList.remove('hidden');
+    const remMs = Math.max(0, deadline - Date.now());
+    const mins = Math.floor(remMs / 60000);
+    const secs = Math.floor((remMs % 60000) / 1000);
+    cdEl.textContent = remMs > 0
+        ? (String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0'))
+        : '00:00 (Overdue — Extra charges may apply)';
+}
+
 function initOfflineBackgroundSync() {
     const sync = () => { syncSavedOfflineRequests(); };
     window.addEventListener('online', sync);
@@ -192,9 +230,11 @@ function initOfflineBackgroundSync() {
         if (document.visibilityState === 'visible') sync();
     });
     window.setTimeout(sync, 300);
+    updateHomeCautionBanner();
     window.setInterval(() => {
+        updateHomeCautionBanner();
         if (navigator.onLine && getPendingOfflineQueue().length > 0) sync();
-    }, 12000);
+    }, 1000);
 }
 
 async function syncSavedOfflineRequests() {
@@ -250,6 +290,8 @@ async function syncSavedOfflineRequests() {
         if (synced > 0) {
             try { await fetch('/api/offline/reconcile', { method: 'POST', credentials: 'same-origin' }); } catch (_) {}
             try { localStorage.removeItem('flowpay:offline-reserved:' + getOfflineAccountKey()); } catch (_) {}
+            if (remaining.length === 0) clearOfflineReconcileTimer();
+            updateHomeCautionBanner();
             showToast('Auto-Reconciled', synced + ' offline payment(s) synced & settled automatically.', 'success');
         }
 
@@ -269,6 +311,8 @@ async function syncSavedOfflineRequests() {
 window.FlowPayAutoReconcile = {
     syncNow: syncSavedOfflineRequests,
     getPendingCount: () => getPendingOfflineQueue().length,
+    startReconcileTimer: startOfflineReconcileTimer,
+    clearReconcileTimer: clearOfflineReconcileTimer,
     recordOfflineHistory,
     getOfflineHistory,
     ensureReconciledBeforePay: async () => {
