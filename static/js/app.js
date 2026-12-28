@@ -23,7 +23,7 @@ function initOfflinePagePrecache() {
     if (!navigator.onLine || document.body.dataset.authenticated !== 'true' || !('caches' in window)) return;
     const pages = ['/', '/home', '/tap-to-pay', '/history', '/reconcile'];
     window.setTimeout(() => {
-        caches.open('flowpay-static-shell-v24').then(cache => {
+        caches.open('flowpay-static-shell-v25').then(cache => {
             pages.forEach(p => {
                 fetch(p, { credentials: 'same-origin' }).then(res => {
                     if (res && res.ok && !res.redirected) cache.put(p, res.clone());
